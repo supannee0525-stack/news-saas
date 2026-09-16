@@ -644,6 +644,10 @@
 
   const session = { user: null, activeOrg: null, organizations: [], settings: null };
 
+  function bootReady() {
+    if (global.NewbornBoot && typeof global.NewbornBoot.ready === "function") global.NewbornBoot.ready();
+  }
+
   function showGate(html) {
     const gate = document.getElementById("authGate");
     const shell = document.getElementById("appShell");
@@ -651,6 +655,7 @@
     gate.innerHTML = html;
     gate.hidden = false;
     shell.hidden = true;
+    bootReady();
   }
 
   function hideGate() {
@@ -661,6 +666,7 @@
     shell.hidden = false;
     const mobileBar = document.getElementById("mobileActionBar");
     if (mobileBar) mobileBar.hidden = false;
+    bootReady();
   }
 
   function renderLoginGate() {
@@ -850,10 +856,20 @@
       };
       const others = reporters.filter((item) => item.id !== seeded.id);
       saveReporters([seeded, ...others]);
-      localStorage.setItem(ACTIVE_REPORTER_STORAGE_KEY, seeded.id);
+      rememberLocally(ACTIVE_REPORTER_STORAGE_KEY, seeded.id);
     }
 
     const DAY_MS = 24 * 60 * 60 * 1000;
+
+    // Private windows and full storage make localStorage throw; a saved preference is never
+    // worth taking the whole app down for.
+    function rememberLocally(key, value) {
+      try {
+        localStorage.setItem(key, value);
+      } catch (error) {
+        console.warn("cannot store preference", key);
+      }
+    }
     let scannerStream = null;
     let scannerRunning = false;
     let torchOn = false;
@@ -1189,7 +1205,7 @@
     }
 
     function saveReporters(list) {
-      localStorage.setItem(REPORTERS_STORAGE_KEY, JSON.stringify(list));
+      rememberLocally(REPORTERS_STORAGE_KEY, JSON.stringify(list));
     }
 
     function getActiveReporter() {
@@ -1201,7 +1217,7 @@
     }
 
     function setActiveReporterId(id) {
-      localStorage.setItem(ACTIVE_REPORTER_STORAGE_KEY, id);
+      rememberLocally(ACTIVE_REPORTER_STORAGE_KEY, id);
       renderReporterUI();
       renderSavedProfiles();
     }
@@ -1638,7 +1654,7 @@
     if (ui.toggleSoundBtn) {
       ui.toggleSoundBtn.addEventListener("click", () => {
         soundEnabled = !soundEnabled;
-        localStorage.setItem(NOTIF_SOUND_STORAGE_KEY, String(soundEnabled));
+        rememberLocally(NOTIF_SOUND_STORAGE_KEY, String(soundEnabled));
         updateSoundUI();
         showToast(soundEnabled ? "เปิดเสียงสัญญาณเตือนแล้ว" : "ปิดเสียงสัญญาณเตือนแล้ว");
         if (soundEnabled) {

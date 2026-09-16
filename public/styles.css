@@ -2475,3 +2475,72 @@ input::placeholder {
   width: 86%;
   aspect-ratio: 5 / 3;
 }
+
+/* Startup screen: what a nurse sees instead of a blank page if the app cannot start */
+.boot-screen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+}
+
+.boot-screen[hidden] {
+  display: none;
+}
+
+.boot-card {
+  width: min(420px, 100%);
+  padding: 28px 24px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+.boot-title {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.boot-detail {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+.boot-button {
+  width: 100%;
+  margin-top: 18px;
+  padding: 13px 18px;
+  background: var(--teal-600);
+  border-radius: var(--radius-sm);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.boot-button[hidden] {
+  display: none;
+}
+
+.boot-error {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: var(--radius-sm);
+  color: #b91c1c;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  text-align: left;
+  word-break: break-word;
+}
+
+.boot-error[hidden] {
+  display: none;
+}
