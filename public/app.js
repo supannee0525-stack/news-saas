@@ -934,45 +934,109 @@
       };
     }
 
-    // A still frame is full sensor resolution and already focused, so a dense QR that
-    // the live preview keeps missing usually decodes on the first capture.
+    function canvasFrom(video, { crop = 1, scale = 1, invert = false } = {}) {
+      const size = Math.min(video.videoWidth, video.videoHeight) * crop;
+      const sx = (video.videoWidth - size) / 2;
+      const sy = (video.videoHeight - size) / 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(size * scale);
+      canvas.height = Math.round(size * scale);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(video, sx, sy, size, size, 0, 0, canvas.width, canvas.height);
+
+      if (invert) {
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < image.data.length; i += 4) {
+          image.data[i] = 255 - image.data[i];
+          image.data[i + 1] = 255 - image.data[i + 1];
+          image.data[i + 2] = 255 - image.data[i + 2];
+        }
+        ctx.putImageData(image, 0, 0);
+      }
+      return canvas;
+    }
+
+    async function decodeCanvasNative(canvas) {
+      if (!("BarcodeDetector" in window)) return null;
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
+      if (!formats.length) return null;
+      const codes = await new window.BarcodeDetector({ formats }).detect(canvas);
+      return codes.length ? codes[0].rawValue : null;
+    }
+
+    async function decodeCanvasZxing(canvas) {
+      await loadScript("vendor/zxing.js");
+      if (!window.ZXing) return null;
+      const hints = new Map();
+      hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+      const reader = new window.ZXing.BrowserMultiFormatReader(hints);
+      const img = new Image();
+      img.src = canvas.toDataURL("image/png");
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+      });
+      try {
+        const result = await reader.decodeFromImageElement(img);
+        return result ? result.getText() : null;
+      } catch (error) {
+        // "no code in this frame" is the normal outcome, not a fault worth reporting
+        if (window.ZXing.NotFoundException && error instanceof window.ZXing.NotFoundException) return null;
+        throw error;
+      }
+    }
+
+    // A still frame is full sensor resolution and already focused, so a dense QR that the live
+    // preview keeps missing usually decodes here. Each variant targets a different failure:
+    // a code that fills the frame, one that sits small in the middle, and a light-on-dark print.
     async function captureAndDecode() {
       const video = document.getElementById("scannerVideo");
       const hint = document.getElementById("scannerHint");
-      if (!video || !video.videoWidth) return;
+      const diag = document.getElementById("scannerDiag");
+      if (!video || !video.videoWidth) {
+        hint.textContent = "ยังไม่ได้ภาพจากกล้อง ลองปิดแล้วเปิดใหม่อีกครั้ง";
+        return;
+      }
 
       hint.textContent = "กำลังอ่านภาพที่ถ่าย…";
-      const canvas = document.createElement("canvas");
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+      const attempts = [
+        { label: "เต็มภาพ", options: { crop: 1, scale: 1 } },
+        { label: "ตัดกลาง", options: { crop: 0.6, scale: 1 } },
+        { label: "ตัดกลาง+ขยาย 2 เท่า", options: { crop: 0.6, scale: 2 } },
+        { label: "กลับสี", options: { crop: 0.8, scale: 1.5, invert: true } }
+      ];
 
-      try {
-        if ("BarcodeDetector" in window) {
-          const supported = await window.BarcodeDetector.getSupportedFormats();
-          const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
-          const codes = await new window.BarcodeDetector({ formats }).detect(canvas);
-          if (codes.length && codes[0].rawValue) {
-            onScanResult(codes[0].rawValue);
-            return;
+      const tried = [];
+      for (const attempt of attempts) {
+        const canvas = canvasFrom(video, attempt.options);
+        for (const [engine, decode] of [["กล้องในเครื่อง", decodeCanvasNative], ["ตัวอ่านสำรอง", decodeCanvasZxing]]) {
+          try {
+            const value = await decode(canvas);
+            if (value) {
+              onScanResult(value);
+              return;
+            }
+            tried.push(`${attempt.label}/${engine}: ไม่พบรหัส`);
+          } catch (error) {
+            tried.push(`${attempt.label}/${engine}: ${error.name || "อ่านไม่ได้"}`);
           }
         }
-      } catch (error) {
-        // fall through to the bundled decoder
       }
 
-      try {
-        await loadScript("vendor/zxing.js");
-        const result = await new window.ZXing.BrowserMultiFormatReader().decodeFromImageUrl(canvas.toDataURL("image/png"));
-        if (result) {
-          onScanResult(result.getText());
-          return;
-        }
-      } catch (error) {
-        // no code in this frame
+      // Nothing decoded: show the nurse exactly what the camera handed us, so she can see
+      // whether the problem is the photo (blurry, too far, glare) or the code itself.
+      const preview = document.getElementById("scannerPreview");
+      if (preview) {
+        preview.src = canvasFrom(video, { crop: 1, scale: 1 }).toDataURL("image/png");
+        preview.hidden = false;
       }
-
-      hint.textContent = "ยังอ่านไม่ออก ลองขยับให้รหัสเต็มกรอบและนิ่งกว่านี้ แล้วกด 📸 อีกครั้ง";
+      hint.textContent = "ยังอ่านไม่ออก — ดูภาพด้านล่างว่ารหัสชัดและเต็มกรอบหรือยัง";
+      if (diag) {
+        diag.hidden = false;
+        diag.textContent = `ภาพที่ได้ ${video.videoWidth}×${video.videoHeight} · ตัวอ่านในเครื่อง: ${"BarcodeDetector" in window ? "มี" : "ไม่มี"} · ${tried.join(" | ")}`;
+      }
     }
 
     function stopScanner() {
