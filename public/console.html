@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>จัดการหน่วยงาน — Newborn NEWS</title>
+  <meta name="theme-color" content="#0f766e">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <nav class="org-bar" aria-label="หน่วยงานและบัญชีผู้ใช้">
+      <div class="org-bar-info">
+        <span class="org-bar-badge">หน่วยงาน</span>
+        <strong id="activeOrgName">กำลังโหลด…</strong>
+      </div>
+      <div class="org-bar-actions">
+        <span class="org-bar-user" id="sessionUserName"></span>
+        <a class="org-bar-link" href="./">← กลับหน้าประเมิน</a>
+        <a class="org-bar-link" href="auth/logout">ออกจากระบบ</a>
+      </div>
+    </nav>
+
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Organization Console</p>
+        <h1>จัดการหน่วยงาน</h1>
+        <p class="lead">ตั้งค่าการแจ้งเตือน LINE ของหน่วยงาน เชิญทีมงานเข้าใช้ระบบ และดูรายชื่อผู้ใช้ทั้งหมด</p>
+      </div>
+    </header>
+
+    <section class="panel console-panel" aria-labelledby="lineTitle">
+      <div class="panel-head">
+        <div>
+          <p class="section-kicker">LINE Alert</p>
+          <h2 id="lineTitle">การแจ้งเตือนเข้ากลุ่มไลน์</h2>
+        </div>
+        <span class="risk-badge waiting" id="lineStatusBadge">กำลังโหลด</span>
+      </div>
+
+      <div class="console-body">
+        <p class="console-hint">กรอก Channel access token และ Channel secret จาก LINE Developers Console ของหน่วยงาน จากนั้นเชิญบอทเข้ากลุ่มไลน์ทีม แล้วพิมพ์ข้อความในกลุ่ม 1 ครั้ง ระบบจะจับกลุ่มให้เอง</p>
+
+        <form id="lineForm" class="console-form">
+          <label>Channel access token
+            <input id="lineToken" type="password" autocomplete="off" placeholder="วางค่าใหม่เพื่อแก้ไข">
+            <small id="lineTokenPreview" class="console-preview"></small>
+          </label>
+          <label>Channel secret
+            <input id="lineSecret" type="password" autocomplete="off" placeholder="วางค่าใหม่เพื่อแก้ไข">
+            <small id="lineSecretPreview" class="console-preview"></small>
+          </label>
+          <label>Group ID <small>(ระบบจับให้อัตโนมัติ ไม่ต้องกรอกเอง)</small>
+            <input id="lineGroupId" type="text" autocomplete="off" placeholder="ยังไม่ได้เชื่อมกลุ่ม">
+          </label>
+          <label class="console-check">
+            <input id="alertEnabled" type="checkbox" checked>
+            เปิดการแจ้งเตือนเข้ากลุ่มไลน์
+          </label>
+          <button type="submit" class="primary-button">บันทึกการตั้งค่า</button>
+        </form>
+
+        <div class="console-field">
+          <span class="console-label">Webhook URL (ใส่ใน LINE Developers Console)</span>
+          <code class="console-code" id="webhookUrl"></code>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel console-panel" aria-labelledby="teamTitle">
+      <div class="panel-head">
+        <div>
+          <p class="section-kicker">Team</p>
+          <h2 id="teamTitle">ทีมงานในหน่วยงาน</h2>
+        </div>
+        <button type="button" class="secondary-button" id="createInviteButton">สร้างลิงก์เชิญ</button>
+      </div>
+
+      <div class="console-body">
+        <div class="console-field" id="inviteResult" hidden>
+          <span class="console-label">ลิงก์เชิญ (ใช้ได้ 7 วัน ครั้งเดียว)</span>
+          <code class="console-code" id="inviteUrl"></code>
+        </div>
+        <div class="breakdown-list" id="membersList">
+          <p class="muted">กำลังโหลดรายชื่อ…</p>
+        </div>
+      </div>
+    </section>
+
+    <div class="toast" id="toast" hidden></div>
+  </main>
+
+  <script src="console.js"></script>
+</body>
+</html>

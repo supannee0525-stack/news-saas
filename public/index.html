@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Newborn Early Warning Sign Score (NEWS)</title>
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Newborn NEWS">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20260829-v4">
+</head>
+<body>
+  <div class="auth-gate" id="authGate" hidden></div>
+
+  <main class="app-shell" id="appShell" hidden>
+    <nav class="org-bar" aria-label="หน่วยงานและบัญชีผู้ใช้">
+      <div class="org-bar-info">
+        <span class="org-bar-badge">หน่วยงาน</span>
+        <strong id="activeOrgName"></strong>
+      </div>
+      <div class="org-bar-actions">
+        <span class="org-bar-user" id="sessionUserName"></span>
+        <a class="org-bar-link" id="orgConsoleLink" href="console.html" hidden>⚙️ จัดการหน่วยงาน</a>
+        <a class="org-bar-link" href="auth/logout">ออกจากระบบ</a>
+      </div>
+    </nav>
+
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Neonatal Observation Tool</p>
+        <h1><span class="title-full">Newborn Early Warning Sign Score (NEWS)</span><span class="title-short">Newborn NEWS</span></h1>
+        <p class="lead">กรอกค่าสัญญาณชีพทารกแรกเกิด ระบบจะคำนวณคะแนน แสดงค่าที่ผิดปกติ และสรุประดับความเสี่ยงตามตารางที่แนบมา</p>
+      </div>
+      <div class="status-card" aria-live="polite">
+        <span class="status-label">คะแนนรวม</span>
+        <strong id="headerScore">--</strong>
+        <span id="headerRisk">รอข้อมูล</span>
+      </div>
+    </header>
+
+    <section class="clinical-note" role="note">
+      <strong>หมายเหตุ:</strong>
+      เครื่องมือนี้เป็นตัวช่วยคำนวณและบันทึก ไม่ใช่คำสั่งรักษา ให้ทวนเกณฑ์กับแนวทางของหน่วยงานก่อนนำไปใช้จริง โดยเฉพาะเคสที่มี apnea, gasping, grunting, cyanosis, ชัก หรือไม่ตอบสนอง
+    </section>
+
+    <section class="reporter-bar" aria-label="ข้อมูลผู้รายงานและผู้ประเมิน">
+      <div class="reporter-info">
+        <span class="reporter-avatar" id="reporterAvatar" aria-hidden="true">👤</span>
+        <div class="reporter-details">
+          <div class="reporter-title-row">
+            <span class="reporter-badge">ผู้รายงาน / ผู้ประเมิน</span>
+            <strong id="activeReporterName">ยังไม่ได้ลงทะเบียนผู้รายงาน</strong>
+          </div>
+          <p id="activeReporterMeta" class="reporter-meta">แตะเพื่อระบุชื่อพยาบาล / แพทย์ผู้ประเมิน และหอผู้ป่วย</p>
+        </div>
+      </div>
+      <div class="reporter-actions">
+        <button type="button" class="reporter-btn" id="openProfileModalBtn">👤 สลับ / ลงทะเบียนผู้รายงาน</button>
+      </div>
+    </section>
+
+    <section class="notification-toolbar" aria-label="การตั้งค่าแจ้งเตือนหน้าจอ">
+      <details class="notif-panel">
+        <summary class="notif-panel-summary">
+          <span class="notification-icon" aria-hidden="true">🔔</span>
+          <span>ตั้งค่าการแจ้งเตือนหน้าจอ</span>
+        </summary>
+        <div class="notif-panel-body">
+          <div class="notification-status-group">
+            <div>
+              <strong id="notificationStatusText">ระบบแจ้งเตือนหน้าจอ (Screen Notification & Sound)</strong>
+              <p id="notificationStatusSub" class="notification-sub">คลิกเพื่อเปิดรับการแจ้งเตือนบนหน้าจอ (OS / Browser) และเสียงเตือนเมื่อพบความเสี่ยง</p>
+            </div>
+          </div>
+          <div class="notification-action-group">
+            <button type="button" class="notif-btn" id="toggleNotifPermissionBtn">🔔 เปิดแจ้งเตือนหน้าจอ</button>
+            <button type="button" class="notif-btn active" id="toggleSoundBtn" aria-pressed="true">🔊 เปิดเสียงเตือน</button>
+            <button type="button" class="notif-btn ghost" id="testAlertBtn">⚡ ทดสอบทันที</button>
+            <button type="button" class="notif-btn ghost" id="testDelayAlertBtn">⏳ ทดสอบหลังพับจอ (3 วิ)</button>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <div class="workspace">
+      <section class="panel form-panel" aria-labelledby="formTitle">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">Assessment</p>
+            <h2 id="formTitle">ข้อมูลประเมิน</h2>
+          </div>
+          <div class="panel-head-actions">
+            <button type="button" class="preset-button" id="fillNormalButton">⚡ ค่าปกติเริ่มต้น</button>
+            <button type="button" class="ghost-button" id="fillNowButton">เวลา ณ ตอนนี้</button>
+          </div>
+        </div>
+
+        <form id="newsForm" novalidate>
+          <fieldset class="patient-grid">
+            <legend>ข้อมูลผู้ป่วย</legend>
+            <label>
+              ชื่อ / รหัสเตียง
+              <input id="patientName" name="patientName" type="text" autocomplete="off" placeholder="เช่น Baby A หรือ Bed 3">
+            </label>
+            <label>
+              HN
+              <input id="hn" name="hn" type="text" autocomplete="off" placeholder="ไม่บังคับ">
+            </label>
+            <label>
+              อายุครรภ์
+              <input id="gestAge" name="gestAge" type="text" inputmode="numeric" autocomplete="off" placeholder="เช่น 30 หรือ 30+2" required>
+            </label>
+            <label>
+              Date of Life (DOL)
+              <input id="dol" name="dol" type="number" inputmode="numeric" min="1" max="365" step="1" placeholder="เช่น 7" required>
+            </label>
+            <label>
+              แพทย์เจ้าของไข้ / ผู้ดูแล
+              <input id="attendingDoctor" name="attendingDoctor" type="text" autocomplete="off" placeholder="เช่น นพ. ประเสริฐ หรือ กุมารแพทย์เวร">
+            </label>
+            <label>
+              วันที่/เวลา
+              <input id="assessedAt" name="assessedAt" type="datetime-local">
+            </label>
+          </fieldset>
+
+          <fieldset class="bp-fieldset">
+            <legend>ค่าสัญญาณชีพ</legend>
+            <div class="vital-grid">
+              <label class="vital-field">
+                <span>SBP <small>mmHg</small></span>
+                <input id="sbp" name="sbp" type="number" inputmode="numeric" min="0" max="250" step="1" placeholder="เช่น 51" required>
+                <output class="score-pill pending" id="sbpStatus">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>DBP <small>mmHg</small></span>
+                <input id="dbp" name="dbp" type="number" inputmode="numeric" min="0" max="200" step="1" placeholder="เช่น 28" required>
+                <output class="score-pill pending" id="dbpStatus">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>MAP <small>mmHg</small></span>
+                <input id="map" name="map" type="number" step="0.1" placeholder="คำนวณอัตโนมัติ" readonly aria-readonly="true">
+                <output class="score-pill pending" id="mapStatus">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>PP <small>mmHg</small></span>
+                <input id="pp" name="pp" type="number" step="1" placeholder="คำนวณอัตโนมัติ" readonly aria-readonly="true">
+                <output class="score-pill pending" id="ppStatus">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>BT <small>°C</small></span>
+                <input id="bt" name="bt" type="number" inputmode="decimal" min="25" max="45" step="0.1" placeholder="36.8" required>
+                <output class="score-pill pending" id="btScore">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>HR <small>/min</small></span>
+                <input id="hr" name="hr" type="number" inputmode="numeric" min="0" max="320" step="1" placeholder="140" required>
+                <output class="score-pill pending" id="hrScore">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>RR <small>/min</small></span>
+                <input id="rr" name="rr" type="number" inputmode="numeric" min="0" max="180" step="1" placeholder="48" required>
+                <output class="score-pill pending" id="rrScore">รอข้อมูล</output>
+              </label>
+              <label class="vital-field">
+                <span>SpO2 <small>%</small></span>
+                <input id="spo2" name="spo2" type="number" inputmode="decimal" min="0" max="100" step="1" placeholder="98" required>
+                <output class="score-pill pending" id="spo2Score">รอข้อมูล</output>
+              </label>
+            </div>
+            <p class="bp-target-summary waiting" id="bpTargetSummary">กรอกอายุครรภ์และ DOL เพื่อดูค่า Target</p>
+            <p class="bp-status-summary waiting" id="bpStatusSummary">ยังไม่ได้ประเมินความดัน</p>
+          </fieldset>
+
+          <fieldset>
+            <legend>อาการร่วม</legend>
+            <div class="select-grid">
+              <label>
+                ลักษณะการหายใจ
+                <select id="breathing" name="breathing" required>
+                  <option value="">เลือกอาการ</option>
+                  <option value="normal">Normal</option>
+                  <option value="tachypnea">Tachypnea</option>
+                  <option value="mild-retraction-flaring">Mild Retraction / Flaring</option>
+                  <option value="moderate-retraction">Moderate Retraction</option>
+                  <option value="severe-retraction">Severe Retraction</option>
+                  <option value="grunting">Grunting</option>
+                  <option value="apnea-gasping">Apnea / Gasping</option>
+                </select>
+                <output class="score-pill pending" id="breathingScore">รอข้อมูล</output>
+              </label>
+              <label>
+                สีผิว / ความรู้สึกตัว
+                <select id="neuroColor" name="neuroColor" required>
+                  <option value="">เลือกอาการ</option>
+                  <option value="pink-alert">ชมพู / ตื่นตัว</option>
+                  <option value="irritable">หงุดหงิด (Irritable)</option>
+                  <option value="mottled-drowsy-unwell">Mottled / ซึม / ดูไม่ดี</option>
+                  <option value="restless">กระสับกระส่าย</option>
+                  <option value="cyanosis">เขียว (Cyanosis)</option>
+                  <option value="pale">ซีด (Pale)</option>
+                  <option value="seizure-unresponsive">ชัก / ไม่ตอบสนอง</option>
+                </select>
+                <output class="score-pill pending" id="neuroColorScore">รอข้อมูล</output>
+              </label>
+            </div>
+          </fieldset>
+
+          <div class="actions">
+            <button type="submit" class="primary-button">คำนวณคะแนน</button>
+            <button type="button" class="secondary-button" id="copySbarButton" disabled>📋 ส่งเวร / LINE</button>
+            <button type="button" class="secondary-button" id="saveButton" disabled>บันทึกผล</button>
+            <button type="button" class="ghost-button" id="printButton" disabled>พิมพ์ผล</button>
+            <button type="reset" class="ghost-button">ล้างฟอร์ม</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel result-panel" aria-labelledby="resultTitle">
+        <div class="panel-head">
+          <div>
+            <p class="section-kicker">Result</p>
+            <h2 id="resultTitle">ผลประเมิน</h2>
+          </div>
+          <span class="risk-badge waiting" id="riskBadge">รอข้อมูล</span>
+        </div>
+
+        <div class="score-display">
+          <div>
+            <span>NEWS Score</span>
+            <strong id="totalScore">--</strong>
+          </div>
+          <p id="riskSummary" hidden></p>
+        </div>
+
+        <div class="recommendation" id="recommendation" hidden>
+          <h3>แนวทางตอบสนอง</h3>
+          <p></p>
+          <span></span>
+        </div>
+
+        <div class="alerts">
+          <h3>แจ้งเตือนค่าผิดปกติ</h3>
+          <p class="team-alert-status waiting" id="teamAlertStatus">กำลังตรวจสถานะ LINE Alert</p>
+          <ul id="alertList">
+            <li class="muted">ยังไม่มีข้อมูลผิดปกติ</li>
+          </ul>
+        </div>
+
+        <div class="breakdown">
+          <h3>รายละเอียดคะแนน</h3>
+          <div id="breakdownList" class="breakdown-list">
+            <p class="muted">ยังไม่ได้คำนวณ</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel guide-panel" aria-labelledby="guideTitle">
+      <div class="panel-head">
+        <div>
+          <p class="section-kicker">Reference</p>
+          <h2 id="guideTitle">เกณฑ์แปลผลคะแนนรวม</h2>
+        </div>
+      </div>
+      <div class="risk-guide">
+        <div class="guide-row normal">
+          <strong>0-2</strong>
+          <span>ปกติ (Normal)</span>
+          <p>ดูแลตามปกติ ประเมินตามแผนการรักษา</p>
+          <em>ทุก 4-8 ชั่วโมง</em>
+        </div>
+        <div class="guide-row low">
+          <strong>3-4</strong>
+          <span>เฝ้าระวัง (Low Risk)</span>
+          <p>แจ้งพยาบาลผู้รับผิดชอบ บันทึกและติดตามอาการ</p>
+          <em>ทุก 2-4 ชั่วโมง</em>
+        </div>
+        <div class="guide-row medium">
+          <strong>5-6</strong>
+          <span>ความเสี่ยงปานกลาง (Medium Risk)</span>
+          <p>แจ้งแพทย์ทันที เพิ่มการติดตามอาการ พิจารณาย้าย NICU</p>
+          <em>ทุก 1-2 ชั่วโมง</em>
+        </div>
+        <div class="guide-row high">
+          <strong>≥ 7</strong>
+          <span>ความเสี่ยงสูง (High Risk)</span>
+          <p>แจ้งแพทย์/ทีมฉุกเฉินทันที เตรียม Resuscitation พิจารณาย้าย NICU</p>
+          <em>ต่อเนื่อง / Continuous Monitoring</em>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel history-panel" aria-labelledby="historyTitle">
+      <div class="panel-head">
+        <div>
+          <p class="section-kicker">Tracking</p>
+          <h2 id="historyTitle">ประวัติการติดตาม</h2>
+        </div>
+        <div class="history-actions">
+          <button type="button" class="ghost-button" id="exportButton" disabled>ส่งออก CSV</button>
+          <button type="button" class="ghost-button" id="clearHistoryButton">รีเฟรชประวัติ</button>
+        </div>
+      </div>
+      <div class="history-table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>เวลา</th>
+              <th>ผู้ป่วย</th>
+              <th>BT</th>
+              <th>HR</th>
+              <th>RR</th>
+              <th>SpO2</th>
+              <th>SBP</th>
+              <th>DBP</th>
+              <th>MAP</th>
+              <th>PP</th>
+              <th>Score</th>
+              <th>ผลประเมิน</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr>
+              <td colspan="12" class="empty-row">ยังไม่มีประวัติที่บันทึก</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="storage-note">ประวัติถูกเก็บใน browser เครื่องนี้ เมื่อเปิดใช้ LINE Alert ระบบจะส่งเฉพาะเคส Medium/High ไป server เพื่อแจ้งทีมงาน</p>
+    </section>
+  </main>
+
+  <div class="mobile-action-bar" id="mobileActionBar" aria-live="polite" hidden>
+    <div>
+      <span>NEWS</span>
+      <strong id="mobileScore">--</strong>
+      <em id="mobileRisk">รอข้อมูล</em>
+    </div>
+    <button type="button" class="primary-button" id="mobileCalculateButton">คำนวณ</button>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <button type="button" class="alert-banner" id="alertBanner" hidden aria-live="assertive" aria-label="เปิดรายละเอียด Alert">
+    <span class="alert-banner-icon" aria-hidden="true">N</span>
+    <span class="alert-banner-body">
+      <span class="alert-banner-meta">
+        <strong>Newborn NEWS</strong>
+        <em id="bannerTime">เมื่อสักครู่</em>
+      </span>
+      <span class="alert-banner-title" id="bannerTitle">พบความเสี่ยง</span>
+      <span class="alert-banner-message" id="bannerMessage">แตะเพื่อดูรายละเอียด</span>
+      <span class="alert-banner-handle" aria-hidden="true"></span>
+    </span>
+  </button>
+
+  <div class="alert-modal" id="alertModal" hidden>
+    <div class="alert-backdrop" data-close-alert></div>
+    <section class="alert-dialog" role="alertdialog" aria-modal="true" aria-labelledby="alertTitle" aria-describedby="alertDescription">
+      <div class="alert-dialog-head">
+        <div>
+          <p class="section-kicker">Alert</p>
+          <h2 id="alertTitle">พบค่าผิดปกติ</h2>
+        </div>
+        <button type="button" class="icon-button" id="closeAlertButton" aria-label="ปิด popup">×</button>
+      </div>
+      <div class="alert-dialog-body">
+        <div class="alert-score-box">
+          <span>NEWS Score</span>
+          <strong id="modalScore">--</strong>
+          <em id="modalRisk">--</em>
+        </div>
+        <p id="alertDescription">ระบบพบค่าที่ต้องเฝ้าระวังตาม NEWS chart</p>
+        <div class="modal-recommendation">
+          <strong>แนวทางตอบสนอง</strong>
+          <p id="modalAction">--</p>
+          <span id="modalFrequency">--</span>
+        </div>
+        <ul id="modalAlertList" class="modal-alert-list"></ul>
+      </div>
+      <div class="alert-dialog-actions">
+        <button type="button" class="primary-button" id="modalCopySbarButton">📋 คัดลอกสรุปส่ง LINE</button>
+        <button type="button" class="secondary-button" id="modalSaveButton">บันทึกผลนี้</button>
+        <button type="button" class="ghost-button" id="modalPrintButton">พิมพ์ผล</button>
+        <button type="button" class="ghost-button" id="ackAlertButton">รับทราบ</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="profile-modal" id="profileModal" hidden>
+    <div class="profile-backdrop" data-close-profile></div>
+    <section class="profile-dialog" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+      <div class="profile-dialog-head">
+        <div>
+          <p class="section-kicker">Staff Profile</p>
+          <h2 id="profileTitle">ลงทะเบียน / สลับผู้รายงาน</h2>
+        </div>
+        <button type="button" class="icon-button" id="closeProfileBtn" aria-label="ปิด popup">×</button>
+      </div>
+      <div class="profile-dialog-body">
+        <div class="profile-onboarding-banner" id="profileOnboardingBanner" hidden>
+          <span class="onboarding-icon">🔒</span>
+          <div>
+            <strong>กรุณาลงทะเบียนข้อมูลก่อนเข้าใช้งาน</strong>
+            <p>เพื่อระบุตัวตนแพทย์เจ้าของไข้ หรือพยาบาลผู้ประเมินในการส่งเวรและแจ้งเตือนฉุกเฉิน</p>
+          </div>
+        </div>
+
+        <form id="profileForm">
+          <fieldset class="profile-form-grid">
+            <legend>ข้อมูลเจ้าหน้าที่ / ผู้ประเมิน</legend>
+            <label>
+              ชื่อ-นามสกุล / ชื่อเรียกทางการ
+              <input type="text" id="reporterNameInput" required placeholder="เช่น นพ. เอกชัย มั่นคง หรือ พว. สุภาณี ใจดี">
+            </label>
+            <div class="profile-two-col">
+              <label>
+                ตำแหน่ง / วิชาชีพ
+                <select id="reporterRoleInput" required>
+                  <option value="แพทย์เจ้าของไข้ (Attending Physician)">👨‍⚕️ แพทย์เจ้าของไข้ (Attending Physician)</option>
+                  <option value="กุมารแพทย์ (Pediatrician)">🩺 กุมารแพทย์ (Pediatrician)</option>
+                  <option value="แพทย์ประจำบ้าน / แพทย์เวร (Resident)">🩺 แพทย์ประจำบ้าน / แพทย์เวร (Resident)</option>
+                  <option value="พยาบาลเจ้าของไข้ / RN">👩‍⚕️ พยาบาลเจ้าของไข้ / RN</option>
+                  <option value="พยาบาลวิชาชีพ (RN)" selected>👩‍⚕️ พยาบาลวิชาชีพ (RN)</option>
+                  <option value="พยาบาลเฉพาะทาง NICU">🏥 พยาบาลเฉพาะทาง NICU</option>
+                  <option value="พยาบาลชำนาญการ">🏥 พยาบาลชำนาญการ</option>
+                  <option value="เจ้าหน้าที่พยาบาล (PN)">📋 เจ้าหน้าที่พยาบาล (PN)</option>
+                  <option value="บุคลากรทางการแพทย์อื่นๆ">🏷️ บุคลากรทางการแพทย์อื่นๆ</option>
+                </select>
+              </label>
+              <label>
+                หอผู้ป่วย / แผนก (Ward)
+                <select id="reporterWardInput" required>
+                  <option value="หอผู้ป่วยทารกแรกเกิดวิกฤต (NICU)">NICU (ทารกวิกฤต)</option>
+                  <option value="หอผู้ป่วยทารกแรกเกิด (SCN / Nursery)">SCN / Nursery</option>
+                  <option value="ห้องคลอด (Labor Room)">ห้องคลอด (Labor Room)</option>
+                  <option value="หอผู้ป่วยหลังคลอด (Postpartum)">หอผู้ป่วยหลังคลอด</option>
+                  <option value="หอผู้ป่วยเด็ก (Pediatric Ward)">หอผู้ป่วยเด็ก</option>
+                  <option value="แผนกฉุกเฉิน (ER)">แผนกฉุกเฉิน (ER)</option>
+                  <option value="แผนกผู้ป่วยนอกเด็ก (OPD)">แผนกผู้ป่วยนอกเด็ก (OPD)</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              รหัสเจ้าหน้าที่ / เลข ว. / เบอร์โทรภายใน <small>(ไม่บังคับ)</small>
+              <input type="text" id="reporterCodeInput" placeholder="เช่น ว.45892 หรือ RN-10492 หรือ ต่อ 4201">
+            </label>
+          </fieldset>
+          <div class="profile-form-actions">
+            <button type="submit" class="primary-button" id="saveProfileBtn">💾 บันทึกและเข้าสู่ระบบประเมิน</button>
+          </div>
+        </form>
+
+        <div class="saved-profiles-section" id="savedProfilesSection">
+          <h3>รายชื่อเจ้าหน้าที่ในเครื่องนี้ (แตะเพื่อสลับกะ/ผู้รายงาน)</h3>
+          <ul id="savedProfilesList" class="saved-profiles-list"></ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="app.js?v=20260829-v6"></script>
+</body>
+</html>
