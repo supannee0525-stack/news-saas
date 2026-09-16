@@ -1938,6 +1938,10 @@ input::placeholder {
   padding: 24px;
 }
 
+.auth-gate[hidden] {
+  display: none;
+}
+
 .gate-card {
   width: min(460px, 100%);
   padding: 32px 28px;
