@@ -349,6 +349,13 @@ async function main() {
     assert.equal(wristband.findBirthDate("32/13/2568"), "", "an impossible date is rejected");
   });
 
+  await test("a misread title in front of the name is dropped", async () => {
+    const wristband = require("../public/wristband.js");
+    assert.equal(wristband.findName("x. ในกรอบ ทดสอบ"), "ในกรอบ ทดสอบ");
+    assert.equal(wristband.findName("ด.ช. สมชาย ใจดี"), "สมชาย ใจดี");
+    assert.equal(wristband.findName("LNA ทดสอบ ระบบดี"), "ทดสอบ ระบบดี");
+  });
+
   await test("labels printed on the band never end up inside the name", async () => {
     const wristband = require("../public/wristband.js");
     const name = wristband.findName(["ward : Semi ICU", "ชื่อ นาง ทดสอบ นามสมมติ", "อายุ 73 ปี"].join("\n"));

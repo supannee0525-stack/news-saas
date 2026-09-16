@@ -2363,12 +2363,26 @@ input::placeholder {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(62%, 240px);
-  aspect-ratio: 1 / 1;
+  width: 86%;
+  aspect-ratio: 5 / 3;
   transform: translate(-50%, -50%);
-  border: 2px solid rgba(255, 255, 255, 0.85);
+  border: 3px solid var(--teal-400);
   border-radius: var(--radius-sm);
-  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.35);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.55);
+}
+
+.scanner-reticle::after {
+  content: "อ่านเฉพาะในกรอบนี้";
+  position: absolute;
+  top: -26px;
+  left: 0;
+  padding: 2px 8px;
+  background: var(--teal-500);
+  border-radius: var(--radius-full);
+  color: #ffffff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .scanner-hint {
@@ -2469,11 +2483,6 @@ input::placeholder {
 
 .scanner-frame {
   aspect-ratio: 4 / 3;
-}
-
-.scanner-reticle {
-  width: 86%;
-  aspect-ratio: 5 / 3;
 }
 
 /* Startup screen: what a nurse sees instead of a blank page if the app cannot start */

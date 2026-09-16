@@ -964,15 +964,46 @@
       };
     }
 
+    // The preview is drawn with object-fit: cover, so part of the frame is off screen.
+    // Undo that to find which slice of the video actually sits inside the aiming box.
+    function reticleAreaOf(video) {
+      const frame = document.querySelector(".scanner-frame");
+      const reticle = document.querySelector(".scanner-reticle");
+      if (!frame || !reticle) return { sx: 0, sy: 0, sw: video.videoWidth, sh: video.videoHeight };
+
+      const frameRect = frame.getBoundingClientRect();
+      const boxRect = reticle.getBoundingClientRect();
+      if (!frameRect.width || !frameRect.height) return { sx: 0, sy: 0, sw: video.videoWidth, sh: video.videoHeight };
+
+      const scale = Math.max(frameRect.width / video.videoWidth, frameRect.height / video.videoHeight);
+      const hiddenX = (video.videoWidth * scale - frameRect.width) / 2;
+      const hiddenY = (video.videoHeight * scale - frameRect.height) / 2;
+
+      const sx = (boxRect.left - frameRect.left + hiddenX) / scale;
+      const sy = (boxRect.top - frameRect.top + hiddenY) / scale;
+      const sw = boxRect.width / scale;
+      const sh = boxRect.height / scale;
+
+      const clampedX = Math.max(0, Math.min(sx, video.videoWidth - 1));
+      const clampedY = Math.max(0, Math.min(sy, video.videoHeight - 1));
+      return {
+        sx: clampedX,
+        sy: clampedY,
+        sw: Math.max(16, Math.min(sw, video.videoWidth - clampedX)),
+        sh: Math.max(16, Math.min(sh, video.videoHeight - clampedY))
+      };
+    }
+
     // Printed band text is small and low contrast, so hand the recogniser an
-    // enlarged, hard black-and-white copy rather than the raw frame.
+    // enlarged, hard black-and-white copy of just the aimed area.
     function prepareForOcr(video) {
-      const scale = Math.min(2, 2200 / Math.max(video.videoWidth, 1));
+      const area = reticleAreaOf(video);
+      const scale = Math.max(1, Math.min(4, 1800 / area.sw));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
+      canvas.width = Math.round(area.sw * scale);
+      canvas.height = Math.round(area.sh * scale);
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, area.sx, area.sy, area.sw, area.sh, 0, 0, canvas.width, canvas.height);
 
       const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const data = image.data;
@@ -1138,7 +1169,7 @@
       video.srcObject = scannerStream;
       video.setAttribute("playsinline", "true");
       await video.play().catch(() => {});
-      hint.textContent = "วางป้ายข้อมือให้ตัวหนังสืออยู่เต็มกรอบ แล้วกดปุ่มถ่ายรูป";
+      hint.textContent = "วางชื่อ / HN / วันเกิด ให้อยู่ในกรอบเขียว แล้วกดถ่ายรูป";
     }
 
     function setupPatientScanner() {

@@ -151,7 +151,12 @@
       }
     }
 
-    return best.replace(/\s+/g, " ").trim();
+    // A misread title leaves a stray latin fragment in front of the name ("x ในกรอบ");
+    // a Thai name never opens with one, so drop leading tokens that carry no Thai letters.
+    const tokens = best.split(" ").filter(Boolean);
+    while (tokens.length > 1 && !/[ก-๛]/.test(tokens[0])) tokens.shift();
+
+    return tokens.join(" ").trim();
   }
 
   function parseWristband(text) {
