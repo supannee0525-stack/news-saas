@@ -2252,3 +2252,128 @@ input::placeholder {
   font-size: 0.8rem;
   text-align: center;
 }
+
+/* Wristband barcode scanner */
+.hn-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.hn-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.scan-button {
+  flex-shrink: 0;
+  width: 46px;
+  height: 46px;
+  border: 1.5px solid var(--teal-200);
+  border-radius: var(--radius-sm);
+  background: var(--teal-50);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.scan-button:hover {
+  background: var(--teal-100);
+  border-color: var(--teal-400);
+}
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.field-hint.found {
+  color: var(--normal);
+}
+
+.field-hint.new {
+  color: var(--low);
+}
+
+.scanner-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.78);
+}
+
+.scanner-modal[hidden] {
+  display: none;
+}
+
+.scanner-card {
+  width: min(460px, 100%);
+  padding: 16px;
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xl);
+}
+
+.scanner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.scanner-head strong {
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.scanner-close {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-full);
+  background: var(--soft-line);
+  color: var(--ink-secondary);
+  font-size: 0.95rem;
+}
+
+.scanner-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background: #0f172a;
+  aspect-ratio: 4 / 3;
+}
+
+.scanner-frame video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.scanner-reticle {
+  position: absolute;
+  top: 50%;
+  left: 8%;
+  width: 84%;
+  height: 84px;
+  transform: translateY(-50%);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.35);
+}
+
+.scanner-hint {
+  margin: 12px 0 0;
+  color: var(--ink-secondary);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.5;
+}

@@ -78,6 +78,18 @@ An assessment that reaches Medium/High risk, or has a blood pressure below targe
 pushes an alert to that organization's group. Repeat sends of the same case within 10 minutes are
 suppressed.
 
+## Wristband barcode
+
+The HN field has a camera button that reads the barcode on a patient wristband. It uses the
+browser's own `BarcodeDetector` where that exists (Android Chrome) and falls back to the bundled
+ZXing decoder (`public/vendor/zxing.js`, refreshed with `npm run build:vendor`) elsewhere, so
+iPhones work too. Decoding happens on the device — no image is uploaded anywhere.
+
+Scanning a known HN fills in the name, gestational age and birth date the unit recorded earlier,
+and works out today's DOL from that birth date (**the day of birth counts as DOL 1**). An unknown
+HN prompts the nurse to enter those once; saving the assessment remembers them for next time.
+Patient records are per-organization, like everything else.
+
 ## Not done yet
 
 - Billing/plan enforcement (`organizations.plan` exists but nothing reads it).

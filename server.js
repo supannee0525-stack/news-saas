@@ -9,6 +9,7 @@ const auth = require("./src/auth");
 const line = require("./src/line");
 const tenants = require("./src/tenants");
 const assessments = require("./src/assessments");
+const patients = require("./src/patients");
 const { getDb, nowIso } = require("./src/db");
 const news = require("./public/app.js");
 const { buildCookie, clientIp, parseCookies, readBody, readJson, redirect, sendJson, setCookie } = require("./src/http-util");
@@ -215,6 +216,21 @@ async function handleCreateAssessment(req, res, context) {
   }
 
   const { record, result, alertPayload } = created;
+
+  if (record.hn) {
+    try {
+      patients.savePatient(scope.orgId, context.user.id, {
+        hn: record.hn,
+        name: record.patient_name,
+        gestAge: record.gest_age,
+        birthDate: body.birthDate
+      });
+    } catch (error) {
+      // Remembering the patient is a convenience; never fail a saved assessment over it.
+      console.warn("patient_save_failed", error.message);
+    }
+  }
+
   const shouldAlert = news.shouldShowLocalAlert(result);
   let alert = { sent: false, reason: "not_required" };
 
@@ -366,6 +382,34 @@ async function route(req, res, url) {
         sendJson(res, 400, { ok: false, error: error.message });
       }
       return;
+    }
+
+    const patientMatch = pathname.match(/^\/api\/patients\/(.+)$/);
+    if (patientMatch) {
+      const scope = requireOrg(context, res, "member");
+      if (!scope) return;
+      const hn = decodeURIComponent(patientMatch[1]);
+
+      if (method === "GET") {
+        const patient = patients.getPatient(scope.orgId, hn);
+        if (!patient) {
+          sendJson(res, 404, { ok: false, error: "patient_not_found" });
+          return;
+        }
+        sendJson(res, 200, { ok: true, patient });
+        return;
+      }
+
+      if (method === "PUT") {
+        const body = await readJson(req);
+        try {
+          const patient = patients.savePatient(scope.orgId, context.user.id, { ...body, hn });
+          sendJson(res, 200, { ok: true, patient });
+        } catch (error) {
+          sendJson(res, 400, { ok: false, error: error.message });
+        }
+        return;
+      }
     }
 
     if (method === "GET" && pathname === "/api/assessments") {

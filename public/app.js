@@ -625,8 +625,11 @@
     listAssessments() {
       return api.request("api/assessments?limit=200");
     },
-    createAssessment(input) {
-      return api.request("api/assessments", { method: "POST", body: JSON.stringify({ input }) });
+    createAssessment(input, birthDate) {
+      return api.request("api/assessments", { method: "POST", body: JSON.stringify({ input, birthDate }) });
+    },
+    getPatient(hn) {
+      return api.request(`api/patients/${encodeURIComponent(hn)}`);
     },
     createOrg(name) {
       return api.request("api/orgs", { method: "POST", body: JSON.stringify({ name }) });
@@ -743,6 +746,7 @@
       hn: document.getElementById("hn"),
       gestAge: document.getElementById("gestAge"),
       dol: document.getElementById("dol"),
+      birthDate: document.getElementById("birthDate"),
       attendingDoctor: document.getElementById("attendingDoctor"),
       assessedAt: document.getElementById("assessedAt"),
       bt: document.getElementById("bt"),
@@ -827,6 +831,7 @@
     seedReporterFromSession();
     renderOrgBar();
     setupSettingsMenu();
+    setupPatientScanner();
     renderReporterUI();
     refreshHistory();
     loadTeamAlertConfig();
@@ -846,6 +851,201 @@
       const others = reporters.filter((item) => item.id !== seeded.id);
       saveReporters([seeded, ...others]);
       localStorage.setItem(ACTIVE_REPORTER_STORAGE_KEY, seeded.id);
+    }
+
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    let scannerStream = null;
+    let scannerReader = null;
+    let scannerRunning = false;
+    let lastLookupHn = "";
+
+    // The unit counts the day of birth as DOL 1, matching the server.
+    function dolFromBirthDate(value) {
+      if (!value) return null;
+      const birth = Date.parse(`${value}T00:00:00Z`);
+      if (Number.isNaN(birth)) return null;
+      const today = Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+      const days = Math.floor((today - birth) / DAY_MS) + 1;
+      return days >= 1 ? days : null;
+    }
+
+    function setLookupHint(message, state) {
+      const hint = document.getElementById("patientLookupHint");
+      if (!hint) return;
+      hint.textContent = message || "";
+      hint.className = `field-hint ${state || ""}`.trim();
+    }
+
+    function applyBirthDate() {
+      const dol = dolFromBirthDate(fields.birthDate?.value);
+      if (!dol) return;
+      fields.dol.value = dol;
+      currentResult = runCalculation(false);
+    }
+
+    async function lookupPatient(hn) {
+      const trimmed = String(hn || "").trim();
+      if (!trimmed || trimmed === lastLookupHn) return;
+      lastLookupHn = trimmed;
+
+      try {
+        const body = await api.getPatient(trimmed);
+        const patient = body.patient;
+        if (patient.name && !fields.patientName.value) fields.patientName.value = patient.name;
+        if (patient.gestAge && !fields.gestAge.value) fields.gestAge.value = patient.gestAge;
+        if (patient.birthDate && fields.birthDate) fields.birthDate.value = patient.birthDate;
+        if (patient.dol) fields.dol.value = patient.dol;
+        currentResult = runCalculation(false);
+        setLookupHint(
+          patient.dol ? `พบข้อมูลเดิม: ${patient.name || trimmed} • DOL ${patient.dol} วันนี้` : `พบข้อมูลเดิม: ${patient.name || trimmed}`,
+          "found"
+        );
+      } catch (error) {
+        if (error.status === 404) {
+          setLookupHint("คนไข้รายใหม่ — กรอกชื่อ อายุครรภ์ และวันเกิดครั้งเดียว ระบบจะจำไว้ให้", "new");
+          return;
+        }
+        setLookupHint("");
+      }
+    }
+
+    function stopScanner() {
+      scannerRunning = false;
+      if (scannerReader) {
+        try {
+          scannerReader.reset();
+        } catch (error) {
+          // the reader may already be torn down
+        }
+        scannerReader = null;
+      }
+      if (scannerStream) {
+        scannerStream.getTracks().forEach((track) => track.stop());
+        scannerStream = null;
+      }
+      const modal = document.getElementById("scannerModal");
+      if (modal) modal.hidden = true;
+    }
+
+    function onScanResult(value) {
+      const code = String(value || "").trim();
+      if (!code) return;
+      stopScanner();
+      fields.hn.value = code;
+      fields.hn.dispatchEvent(new Event("input", { bubbles: true }));
+      showToast(`อ่านบาร์โค้ดได้: ${code}`);
+      lookupPatient(code);
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector(`script[data-src="${src}"]`);
+        if (existing) {
+          resolve();
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = src;
+        script.dataset.src = src;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("script_load_failed"));
+        document.head.appendChild(script);
+      });
+    }
+
+    async function runNativeDetector(video) {
+      const wanted = ["code_128", "code_39", "codabar", "ean_13", "ean_8", "itf", "qr_code"];
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      const formats = wanted.filter((format) => supported.includes(format));
+      if (!formats.length) throw new Error("no_supported_formats");
+      const detector = new window.BarcodeDetector({ formats });
+
+      const tick = async () => {
+        if (!scannerRunning) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes.length && codes[0].rawValue) {
+            onScanResult(codes[0].rawValue);
+            return;
+          }
+        } catch (error) {
+          // a frame that cannot be decoded is normal; keep looking
+        }
+        window.requestAnimationFrame(tick);
+      };
+      window.requestAnimationFrame(tick);
+    }
+
+    async function runZxingDetector(video) {
+      await loadScript("vendor/zxing.js");
+      if (!window.ZXing) throw new Error("zxing_unavailable");
+      scannerReader = new window.ZXing.BrowserMultiFormatReader();
+      scannerReader.decodeFromStream(scannerStream, video, (result) => {
+        if (result && scannerRunning) onScanResult(result.getText());
+      });
+    }
+
+    async function openScanner() {
+      const modal = document.getElementById("scannerModal");
+      const video = document.getElementById("scannerVideo");
+      const hint = document.getElementById("scannerHint");
+      if (!modal || !video) return;
+
+      modal.hidden = false;
+      scannerRunning = true;
+      hint.textContent = "กำลังเปิดกล้อง…";
+
+      try {
+        scannerStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false
+        });
+      } catch (error) {
+        hint.textContent = "เปิดกล้องไม่ได้ กรุณาอนุญาตให้เว็บใช้กล้อง แล้วลองใหม่";
+        scannerRunning = false;
+        return;
+      }
+
+      video.srcObject = scannerStream;
+      video.setAttribute("playsinline", "true");
+      await video.play().catch(() => {});
+      hint.textContent = "เล็งกล้องให้บาร์โค้ดอยู่กลางกรอบ";
+
+      try {
+        if ("BarcodeDetector" in window) {
+          await runNativeDetector(video);
+        } else {
+          await runZxingDetector(video);
+        }
+      } catch (error) {
+        try {
+          await runZxingDetector(video);
+        } catch (fallbackError) {
+          hint.textContent = "อุปกรณ์นี้อ่านบาร์โค้ดไม่ได้ กรุณาพิมพ์ HN เอง";
+          console.warn("barcode scan unavailable", fallbackError);
+        }
+      }
+    }
+
+    function setupPatientScanner() {
+      const scanButton = document.getElementById("scanHnButton");
+      const closeButton = document.getElementById("closeScannerButton");
+      const modal = document.getElementById("scannerModal");
+
+      if (scanButton) scanButton.addEventListener("click", openScanner);
+      if (closeButton) closeButton.addEventListener("click", stopScanner);
+      if (modal) {
+        modal.addEventListener("click", (event) => {
+          if (event.target.hasAttribute("data-close-scanner")) stopScanner();
+        });
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && scannerRunning) stopScanner();
+      });
+
+      fields.hn.addEventListener("change", () => lookupPatient(fields.hn.value));
+      if (fields.birthDate) fields.birthDate.addEventListener("change", applyBirthDate);
     }
 
     function renderOrgBar() {
@@ -1775,7 +1975,7 @@
       }
 
       try {
-        const body = await api.createAssessment(input);
+        const body = await api.createAssessment(input, fields.birthDate?.value || "");
         lastSavedFingerprint = fingerprint;
         recordsCache.unshift(fromApiRecord(body.assessment));
         renderHistory();

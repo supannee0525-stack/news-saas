@@ -242,6 +242,88 @@ async function main() {
     assert.equal(response.status, 404);
   });
 
+  await test("saving an assessment remembers the patient for next time", async () => {
+    await call("/api/assessments", {
+      token: sessionOwnerA.token,
+      method: "POST",
+      body: { input: completeInput({ hn: "HN-REMEMBER", patientName: "Baby Remember", gestAge: "31" }), birthDate: "2026-09-10" }
+    });
+
+    const response = await call("/api/patients/HN-REMEMBER", { token: sessionOwnerA.token });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.patient.name, "Baby Remember");
+    assert.equal(body.patient.gestAge, "31");
+    assert.equal(body.patient.birthDate, "2026-09-10");
+  });
+
+  await test("day of life counts the day of birth as day 1", async () => {
+    const { dolFromBirthDate } = require("../src/patients");
+    const today = new Date("2026-09-16T09:00:00Z");
+    assert.equal(dolFromBirthDate("2026-09-16", today), 1, "born today = DOL 1");
+    assert.equal(dolFromBirthDate("2026-09-15", today), 2);
+    assert.equal(dolFromBirthDate("2026-09-10", today), 7);
+    assert.equal(dolFromBirthDate("2026-09-17", today), null, "a future birth date has no DOL");
+    assert.equal(dolFromBirthDate("", today), null);
+    assert.equal(dolFromBirthDate("16/09/2026", today), null);
+  });
+
+  await test("a patient saved by one hospital is invisible to another", async () => {
+    const response = await call("/api/patients/HN-REMEMBER", { token: sessionOwnerB.token });
+    assert.equal(response.status, 404, "org B must not see org A's patient");
+
+    await call("/api/patients/HN-REMEMBER", {
+      token: sessionOwnerB.token,
+      method: "PUT",
+      body: { name: "Different Baby", gestAge: "40" }
+    });
+
+    const orgAView = await (await call("/api/patients/HN-REMEMBER", { token: sessionOwnerA.token })).json();
+    assert.equal(orgAView.patient.name, "Baby Remember", "org B's write must not touch org A's record");
+
+    const orgBView = await (await call("/api/patients/HN-REMEMBER", { token: sessionOwnerB.token })).json();
+    assert.equal(orgBView.patient.name, "Different Baby");
+  });
+
+  await test("an unknown HN returns not found instead of an empty record", async () => {
+    const response = await call("/api/patients/HN-NEVER-SEEN", { token: sessionOwnerA.token });
+    assert.equal(response.status, 404);
+  });
+
+  await test("a blank field keeps what we already knew about the patient", async () => {
+    await call("/api/patients/HN-KEEP", {
+      token: sessionOwnerA.token,
+      method: "PUT",
+      body: { name: "Baby Keep", gestAge: "29", birthDate: "2026-09-01" }
+    });
+    await call("/api/patients/HN-KEEP", {
+      token: sessionOwnerA.token,
+      method: "PUT",
+      body: { name: "", gestAge: "", birthDate: "" }
+    });
+
+    const body = await (await call("/api/patients/HN-KEEP", { token: sessionOwnerA.token })).json();
+    assert.equal(body.patient.name, "Baby Keep");
+    assert.equal(body.patient.gestAge, "29");
+    assert.equal(body.patient.birthDate, "2026-09-01");
+  });
+
+  await test("an invalid birth date is refused", async () => {
+    const response = await call("/api/patients/HN-BADDATE", {
+      token: sessionOwnerA.token,
+      method: "PUT",
+      body: { name: "Baby", birthDate: "31/12/2026" }
+    });
+    const body = await response.json();
+    assert.equal(response.status, 400);
+    assert.equal(body.error, "invalid_birth_date");
+  });
+
+  await test("patient lookup needs a session", async () => {
+    const response = await call("/api/patients/HN-REMEMBER");
+    assert.equal(response.status, 401);
+  });
+
   await test("an invite can only be used once", async () => {
     const invite = tenants.createInvite(orgA.id, "member", ownerA.id);
     const newUser = seedUser("Late Joiner");

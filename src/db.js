@@ -77,6 +77,18 @@ CREATE TABLE IF NOT EXISTS auth_states (
   expires_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS patients (
+  org_id TEXT NOT NULL,
+  hn TEXT NOT NULL,
+  name TEXT,
+  gest_age TEXT,
+  birth_date TEXT,
+  updated_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, hn)
+);
+
 CREATE TABLE IF NOT EXISTS assessments (
   id TEXT PRIMARY KEY,
   org_id TEXT NOT NULL,
