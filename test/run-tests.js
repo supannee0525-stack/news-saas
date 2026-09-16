@@ -324,44 +324,6 @@ async function main() {
     assert.equal(response.status, 401);
   });
 
-  await test("wristband text yields the HN, the name and the birth date", async () => {
-    const wristband = require("../public/wristband.js");
-
-    const band = wristband.parseWristband(
-      ["ward : NICU", "ด.ช. สมชาย ใจดี", "HN 690034945", "วันเกิด 12/09/2568", "แพ้ยา : ไม่มี"].join("\n")
-    );
-    assert.equal(band.hn, "690034945");
-    assert.equal(band.name, "สมชาย ใจดี");
-    assert.equal(band.birthDate, "2025-09-12", "2568 is a Buddhist year and must come back as 2025");
-  });
-
-  await test("the HN is still found when the label is missing", async () => {
-    const wristband = require("../public/wristband.js");
-    assert.equal(wristband.findHn("ward Semi ICU\nนางสาว ทดสอบ ระบบ\n690034945  อายุ 73 ปี"), "690034945");
-    assert.equal(wristband.findHn("เตียง 7 อายุ 3 วัน"), "", "short numbers are not hospital numbers");
-  });
-
-  await test("a date is read from Thai month names and Arabic or Thai digits", async () => {
-    const wristband = require("../public/wristband.js");
-    assert.equal(wristband.findBirthDate("เกิด 5 ก.ย. 2568"), "2025-09-05");
-    assert.equal(wristband.findBirthDate("DOB 2026-09-12"), "2026-09-12");
-    assert.equal(wristband.findBirthDate("๑๒/๐๙/๒๕๖๘"), "2025-09-12", "Thai digits must be read too");
-    assert.equal(wristband.findBirthDate("32/13/2568"), "", "an impossible date is rejected");
-  });
-
-  await test("a misread title in front of the name is dropped", async () => {
-    const wristband = require("../public/wristband.js");
-    assert.equal(wristband.findName("x. ในกรอบ ทดสอบ"), "ในกรอบ ทดสอบ");
-    assert.equal(wristband.findName("ด.ช. สมชาย ใจดี"), "สมชาย ใจดี");
-    assert.equal(wristband.findName("LNA ทดสอบ ระบบดี"), "ทดสอบ ระบบดี");
-  });
-
-  await test("labels printed on the band never end up inside the name", async () => {
-    const wristband = require("../public/wristband.js");
-    const name = wristband.findName(["ward : Semi ICU", "ชื่อ นาง ทดสอบ นามสมมติ", "อายุ 73 ปี"].join("\n"));
-    assert.equal(name, "ทดสอบ นามสมมติ");
-  });
-
   await test("an invite can only be used once", async () => {
     const invite = tenants.createInvite(orgA.id, "member", ownerA.id);
     const newUser = seedUser("Late Joiner");

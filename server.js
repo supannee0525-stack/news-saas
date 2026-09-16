@@ -22,10 +22,7 @@ const MIME_TYPES = {
   ".png": "image/png",
   ".svg": "image/svg+xml",
   ".ico": "image/x-icon",
-  ".webmanifest": "application/manifest+json",
-  ".wasm": "application/wasm",
-  ".gz": "application/gzip",
-  ".traineddata": "application/octet-stream"
+  ".webmanifest": "application/manifest+json"
 };
 
 const rateBuckets = new Map();

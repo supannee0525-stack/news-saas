@@ -14,8 +14,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20260916-13">
-  <script src="boot.js?v=20260916-13"></script>
+  <link rel="stylesheet" href="styles.css?v=20260916-14">
+  <script src="boot.js?v=20260916-14"></script>
 </head>
 <body>
   <div class="boot-screen" id="bootScreen">
@@ -106,10 +106,7 @@
             </label>
             <label>
               HN
-              <span class="hn-row">
-                <input id="hn" name="hn" type="text" autocomplete="off" placeholder="สแกนป้ายข้อมือ หรือพิมพ์เอง">
-                <button type="button" class="scan-button" id="scanHnButton" aria-label="ถ่ายรูปป้ายข้อมือเพื่ออ่านข้อมูล">📷</button>
-              </span>
+              <input id="hn" name="hn" type="text" autocomplete="off" placeholder="ไม่บังคับ">
               <small class="field-hint" id="patientLookupHint"></small>
             </label>
             <label>
@@ -350,44 +347,6 @@
     <button type="button" class="primary-button" id="mobileCalculateButton">คำนวณ</button>
   </div>
 
-  <div class="scanner-modal" id="scannerModal" hidden data-close-scanner>
-    <div class="scanner-card">
-      <div class="scanner-head">
-        <strong>อ่านข้อมูลจากป้ายข้อมือ</strong>
-        <button type="button" class="scanner-close" id="closeScannerButton" aria-label="ปิด">✕</button>
-      </div>
-      <div class="scanner-frame">
-        <video id="scannerVideo" playsinline muted></video>
-        <span class="scanner-reticle" aria-hidden="true"></span>
-      </div>
-      <p class="scanner-hint" id="scannerHint">วางชื่อ / HN / วันเกิด ให้อยู่ในกรอบเขียว แล้วกดถ่ายรูป</p>
-      <div class="scanner-actions">
-        <button type="button" class="notif-btn" id="captureButton">📸 ถ่ายรูปแล้วอ่าน</button>
-        <button type="button" class="notif-btn ghost" id="torchButton" hidden>🔦 ไฟฉาย</button>
-      </div>
-
-      <div class="read-result" id="readResult" hidden>
-        <p class="read-result-title">ตรวจสอบข้อมูลก่อนใช้</p>
-        <label>ชื่อ - นามสกุล
-          <input id="readName" type="text" autocomplete="off">
-        </label>
-        <label>HN
-          <input id="readHn" type="text" inputmode="numeric" autocomplete="off">
-        </label>
-        <label>วันเกิด
-          <input id="readBirthDate" type="date">
-        </label>
-        <button type="button" class="primary-button" id="applyReadButton">ใช้ข้อมูลนี้</button>
-        <details class="read-raw-wrap">
-          <summary>ดูข้อความที่อ่านได้ทั้งหมด</summary>
-          <p class="scanner-diag" id="readRaw"></p>
-        </details>
-      </div>
-
-      <img class="scanner-preview" id="scannerPreview" alt="ภาพที่ระบบถ่ายได้" hidden>
-    </div>
-  </div>
-
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <button type="button" class="alert-banner" id="alertBanner" hidden aria-live="assertive" aria-label="เปิดรายละเอียด Alert">
@@ -508,7 +467,6 @@
     </section>
   </div>
 
-  <script src="wristband.js?v=20260916-13"></script>
-  <script src="app.js?v=20260916-13"></script>
+  <script src="app.js?v=20260916-14"></script>
 </body>
 </html>

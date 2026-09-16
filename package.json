@@ -7,11 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "check": "node --check server.js && node --check public/app.js && node test/run-tests.js",
-    "test": "node test/run-tests.js",
-    "build:vendor": "cp node_modules/tesseract.js/dist/tesseract.min.js public/vendor/tesseract.js && cp node_modules/tesseract.js/dist/worker.min.js public/vendor/tesseract-worker.js && cp node_modules/tesseract.js-core/*-lstm.wasm node_modules/tesseract.js-core/*-lstm.wasm.js public/vendor/tesseract-core/"
+    "test": "node test/run-tests.js"
   },
   "dependencies": {
-    "better-sqlite3": "^12.4.1",
-    "tesseract.js": "^7.0.0"
+    "better-sqlite3": "^12.4.1"
   }
 }
