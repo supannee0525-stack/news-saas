@@ -826,6 +826,7 @@
 
     seedReporterFromSession();
     renderOrgBar();
+    setupSettingsMenu();
     renderReporterUI();
     refreshHistory();
     loadTeamAlertConfig();
@@ -851,9 +852,28 @@
       const orgName = document.getElementById("activeOrgName");
       const userName = document.getElementById("sessionUserName");
       if (orgName) orgName.textContent = session.activeOrg?.name || "";
-      if (userName) userName.textContent = session.user?.name || "";
+      if (userName) userName.textContent = [session.user?.name, session.user?.email].filter(Boolean).join(" · ");
       const consoleLink = document.getElementById("orgConsoleLink");
       if (consoleLink) consoleLink.hidden = !["owner", "admin"].includes(session.activeOrg?.role);
+    }
+
+    function setupSettingsMenu() {
+      const menu = document.getElementById("settingsMenu");
+      if (!menu) return;
+
+      document.addEventListener("click", (event) => {
+        if (menu.open && !menu.contains(event.target)) menu.open = false;
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && menu.open) menu.open = false;
+      });
+
+      menu.querySelectorAll("a, #openProfileModalBtn").forEach((element) => {
+        element.addEventListener("click", () => {
+          menu.open = false;
+        });
+      });
     }
 
     function loadReporters() {
