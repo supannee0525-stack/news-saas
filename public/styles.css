@@ -2420,3 +2420,58 @@ input::placeholder {
   line-height: 1.5;
   word-break: break-word;
 }
+
+/* Wristband read-back confirmation */
+.read-result {
+  margin-top: 12px;
+  padding: 14px;
+  background: var(--teal-50);
+  border: 1px solid var(--teal-200);
+  border-radius: var(--radius-md);
+}
+
+.read-result[hidden] {
+  display: none;
+}
+
+.read-result-title {
+  margin: 0 0 10px;
+  color: var(--teal-800);
+  font-size: 0.86rem;
+  font-weight: 800;
+}
+
+.read-result label {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.read-result .primary-button {
+  width: 100%;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+}
+
+.read-raw-wrap {
+  margin-top: 10px;
+}
+
+.read-raw-wrap summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.scanner-frame {
+  aspect-ratio: 4 / 3;
+}
+
+.scanner-reticle {
+  width: 86%;
+  aspect-ratio: 5 / 3;
+}

@@ -854,13 +854,11 @@
     }
 
     const DAY_MS = 24 * 60 * 60 * 1000;
-    const SCAN_FORMATS = ["qr_code", "data_matrix", "code_128", "code_39", "codabar", "ean_13", "ean_8", "itf", "pdf417"];
     let scannerStream = null;
-    let scannerReader = null;
     let scannerRunning = false;
-    let scannerNudgeTimer = null;
     let torchOn = false;
     let lastLookupHn = "";
+    let lastReadText = "";
 
     // The unit counts the day of birth as DOL 1, matching the server.
     function dolFromBirthDate(value) {
@@ -905,11 +903,27 @@
         );
       } catch (error) {
         if (error.status === 404) {
-          setLookupHint("คนไข้รายใหม่ — กรอกชื่อ อายุครรภ์ และวันเกิดครั้งเดียว ระบบจะจำไว้ให้", "new");
+          setLookupHint("คนไข้รายใหม่ — กรอกข้อมูลครั้งเดียว ระบบจะจำไว้ให้", "new");
           return;
         }
         setLookupHint("");
       }
+    }
+
+    function loadScript(src) {
+      return new Promise((resolve, reject) => {
+        const existing = document.querySelector(`script[data-src="${src}"]`);
+        if (existing) {
+          resolve();
+          return;
+        }
+        const script = document.createElement("script");
+        script.src = src;
+        script.dataset.src = src;
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("script_load_failed"));
+        document.head.appendChild(script);
+      });
     }
 
     function setupTorch() {
@@ -934,188 +948,144 @@
       };
     }
 
-    function canvasFrom(video, { crop = 1, scale = 1, invert = false } = {}) {
-      const size = Math.min(video.videoWidth, video.videoHeight) * crop;
-      const sx = (video.videoWidth - size) / 2;
-      const sy = (video.videoHeight - size) / 2;
+    // Printed band text is small and low contrast, so hand the recogniser an
+    // enlarged, hard black-and-white copy rather than the raw frame.
+    function prepareForOcr(video) {
+      const scale = Math.min(2, 2200 / Math.max(video.videoWidth, 1));
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(size * scale);
-      canvas.height = Math.round(size * scale);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(video, sx, sy, size, size, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-      if (invert) {
-        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        for (let i = 0; i < image.data.length; i += 4) {
-          image.data[i] = 255 - image.data[i];
-          image.data[i + 1] = 255 - image.data[i + 1];
-          image.data[i + 2] = 255 - image.data[i + 2];
-        }
-        ctx.putImageData(image, 0, 0);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const data = image.data;
+      let total = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const grey = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        data[i] = data[i + 1] = data[i + 2] = grey;
+        total += grey;
       }
+      const mean = total / (data.length / 4);
+      for (let i = 0; i < data.length; i += 4) {
+        const boosted = (data[i] - mean) * 1.6 + mean;
+        const clamped = boosted < 0 ? 0 : boosted > 255 ? 255 : boosted;
+        data[i] = data[i + 1] = data[i + 2] = clamped;
+      }
+      ctx.putImageData(image, 0, 0);
       return canvas;
     }
 
-    async function decodeCanvasNative(canvas) {
-      if (!("BarcodeDetector" in window)) return null;
-      const supported = await window.BarcodeDetector.getSupportedFormats();
-      const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
-      if (!formats.length) return null;
-      const codes = await new window.BarcodeDetector({ formats }).detect(canvas);
-      return codes.length ? codes[0].rawValue : null;
-    }
+    async function runOcr(canvas, onProgress) {
+      await loadScript("vendor/tesseract.js");
+      if (!window.Tesseract) throw new Error("ocr_unavailable");
 
-    async function decodeCanvasZxing(canvas) {
-      await loadScript("vendor/zxing.js");
-      if (!window.ZXing) return null;
-      const hints = new Map();
-      hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
-      const reader = new window.ZXing.BrowserMultiFormatReader(hints);
-      const img = new Image();
-      img.src = canvas.toDataURL("image/png");
-      await new Promise((resolve, reject) => {
-        img.onload = resolve;
-        img.onerror = reject;
+      const worker = await window.Tesseract.createWorker(["tha", "eng"], 1, {
+        workerPath: "vendor/tesseract-worker.js",
+        corePath: "vendor/tesseract-core",
+        langPath: "vendor/tessdata",
+        gzip: true,
+        logger: (message) => {
+          if (message.status === "recognizing text" && typeof onProgress === "function") {
+            onProgress(Math.round((message.progress || 0) * 100));
+          }
+        }
       });
+
       try {
-        const result = await reader.decodeFromImageElement(img);
-        return result ? result.getText() : null;
-      } catch (error) {
-        // "no code in this frame" is the normal outcome, not a fault worth reporting
-        if (window.ZXing.NotFoundException && error instanceof window.ZXing.NotFoundException) return null;
-        throw error;
+        const { data } = await worker.recognize(canvas);
+        return data.text || "";
+      } finally {
+        await worker.terminate();
       }
     }
 
-    // A still frame is full sensor resolution and already focused, so a dense QR that the live
-    // preview keeps missing usually decodes here. Each variant targets a different failure:
-    // a code that fills the frame, one that sits small in the middle, and a light-on-dark print.
-    async function captureAndDecode() {
+    async function captureAndRead() {
       const video = document.getElementById("scannerVideo");
       const hint = document.getElementById("scannerHint");
-      const diag = document.getElementById("scannerDiag");
       if (!video || !video.videoWidth) {
         hint.textContent = "ยังไม่ได้ภาพจากกล้อง ลองปิดแล้วเปิดใหม่อีกครั้ง";
         return;
       }
 
-      hint.textContent = "กำลังอ่านภาพที่ถ่าย…";
-      const attempts = [
-        { label: "เต็มภาพ", options: { crop: 1, scale: 1 } },
-        { label: "ตัดกลาง", options: { crop: 0.6, scale: 1 } },
-        { label: "ตัดกลาง+ขยาย 2 เท่า", options: { crop: 0.6, scale: 2 } },
-        { label: "กลับสี", options: { crop: 0.8, scale: 1.5, invert: true } }
-      ];
-
-      const tried = [];
-      for (const attempt of attempts) {
-        const canvas = canvasFrom(video, attempt.options);
-        for (const [engine, decode] of [["กล้องในเครื่อง", decodeCanvasNative], ["ตัวอ่านสำรอง", decodeCanvasZxing]]) {
-          try {
-            const value = await decode(canvas);
-            if (value) {
-              onScanResult(value);
-              return;
-            }
-            tried.push(`${attempt.label}/${engine}: ไม่พบรหัส`);
-          } catch (error) {
-            tried.push(`${attempt.label}/${engine}: ${error.name || "อ่านไม่ได้"}`);
-          }
-        }
-      }
-
-      // Nothing decoded: show the nurse exactly what the camera handed us, so she can see
-      // whether the problem is the photo (blurry, too far, glare) or the code itself.
+      const canvas = prepareForOcr(video);
       const preview = document.getElementById("scannerPreview");
       if (preview) {
-        preview.src = canvasFrom(video, { crop: 1, scale: 1 }).toDataURL("image/png");
+        preview.src = canvas.toDataURL("image/png");
         preview.hidden = false;
       }
-      hint.textContent = "ยังอ่านไม่ออก — ดูภาพด้านล่างว่ารหัสชัดและเต็มกรอบหรือยัง";
-      if (diag) {
-        diag.hidden = false;
-        diag.textContent = `ภาพที่ได้ ${video.videoWidth}×${video.videoHeight} · ตัวอ่านในเครื่อง: ${"BarcodeDetector" in window ? "มี" : "ไม่มี"} · ${tried.join(" | ")}`;
+
+      hint.textContent = "กำลังอ่านตัวหนังสือ… (ครั้งแรกจะช้าหน่อย รอสักครู่)";
+      try {
+        lastReadText = await runOcr(canvas, (percent) => {
+          hint.textContent = `กำลังอ่านตัวหนังสือ… ${percent}%`;
+        });
+      } catch (error) {
+        hint.textContent = "เปิดตัวอ่านตัวหนังสือไม่สำเร็จ กรุณาลองใหม่ หรือพิมพ์ข้อมูลเอง";
+        console.warn("ocr failed", error);
+        return;
       }
+
+      const parsed = window.Wristband.parseWristband(lastReadText);
+      showReadResult(parsed);
+    }
+
+    function showReadResult(parsed) {
+      const panel = document.getElementById("readResult");
+      const hint = document.getElementById("scannerHint");
+      if (!panel) return;
+
+      document.getElementById("readName").value = parsed.name || "";
+      document.getElementById("readHn").value = parsed.hn || "";
+      document.getElementById("readBirthDate").value = parsed.birthDate || "";
+      panel.hidden = false;
+
+      const found = ["ชื่อ", "HN", "วันเกิด"].filter((label, index) => [parsed.name, parsed.hn, parsed.birthDate][index]);
+      hint.textContent = found.length
+        ? `อ่านได้: ${found.join(" / ")} — กรุณาตรวจสอบให้ตรงกับป้ายก่อนกดใช้`
+        : "อ่านตัวหนังสือไม่ออก ลองถ่ายใหม่ให้ใกล้และนิ่งขึ้น หรือพิมพ์เอง";
+
+      const raw = document.getElementById("readRaw");
+      if (raw) raw.textContent = lastReadText.replace(/\s+/g, " ").trim().slice(0, 400);
+    }
+
+    function applyReadResult() {
+      const name = document.getElementById("readName").value.trim();
+      const hn = document.getElementById("readHn").value.trim();
+      const birthDate = document.getElementById("readBirthDate").value;
+
+      if (name) fields.patientName.value = name;
+      if (hn) fields.hn.value = hn;
+      if (birthDate && fields.birthDate) fields.birthDate.value = birthDate;
+
+      stopScanner();
+      applyBirthDate();
+      currentResult = runCalculation(false);
+
+      // A newborn a year old means the year was misread (Buddhist vs Christian era is the
+      // usual culprit), so say so rather than letting it reach the record unchallenged.
+      const dol = dolFromBirthDate(birthDate);
+      if (dol && dol > 365) {
+        setLookupHint(`วันเกิดที่อ่านได้ทำให้ DOL = ${dol} วัน ดูผิดปกติสำหรับทารก กรุณาตรวจสอบปีเกิดอีกครั้ง`, "new");
+        showToast("ตรวจสอบวันเกิดอีกครั้ง — ค่า DOL ดูผิดปกติ");
+        return;
+      }
+
+      showToast("ใส่ข้อมูลจากป้ายข้อมือแล้ว");
+      if (hn) lookupPatient(hn);
     }
 
     function stopScanner() {
       scannerRunning = false;
       torchOn = false;
-      window.clearTimeout(scannerNudgeTimer);
       const torchButton = document.getElementById("torchButton");
       if (torchButton) torchButton.classList.remove("active");
-      if (scannerReader) {
-        try {
-          scannerReader.reset();
-        } catch (error) {
-          // the reader may already be torn down
-        }
-        scannerReader = null;
-      }
       if (scannerStream) {
         scannerStream.getTracks().forEach((track) => track.stop());
         scannerStream = null;
       }
       const modal = document.getElementById("scannerModal");
       if (modal) modal.hidden = true;
-    }
-
-    function onScanResult(value) {
-      const code = String(value || "").trim();
-      if (!code) return;
-      stopScanner();
-      fields.hn.value = code;
-      fields.hn.dispatchEvent(new Event("input", { bubbles: true }));
-      showToast(`อ่านบาร์โค้ดได้: ${code}`);
-      lookupPatient(code);
-    }
-
-    function loadScript(src) {
-      return new Promise((resolve, reject) => {
-        const existing = document.querySelector(`script[data-src="${src}"]`);
-        if (existing) {
-          resolve();
-          return;
-        }
-        const script = document.createElement("script");
-        script.src = src;
-        script.dataset.src = src;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error("script_load_failed"));
-        document.head.appendChild(script);
-      });
-    }
-
-    async function runNativeDetector(video) {
-      const supported = await window.BarcodeDetector.getSupportedFormats();
-      const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
-      if (!formats.length) throw new Error("no_supported_formats");
-      const detector = new window.BarcodeDetector({ formats });
-
-      const tick = async () => {
-        if (!scannerRunning) return;
-        try {
-          const codes = await detector.detect(video);
-          if (codes.length && codes[0].rawValue) {
-            onScanResult(codes[0].rawValue);
-            return;
-          }
-        } catch (error) {
-          // a frame that cannot be decoded is normal; keep looking
-        }
-        window.requestAnimationFrame(tick);
-      };
-      window.requestAnimationFrame(tick);
-    }
-
-    async function runZxingDetector(video) {
-      await loadScript("vendor/zxing.js");
-      if (!window.ZXing) throw new Error("zxing_unavailable");
-      scannerReader = new window.ZXing.BrowserMultiFormatReader();
-      scannerReader.decodeFromStream(scannerStream, video, (result) => {
-        if (result && scannerRunning) onScanResult(result.getText());
-      });
     }
 
     async function openScanner() {
@@ -1126,11 +1096,14 @@
 
       modal.hidden = false;
       scannerRunning = true;
+      document.getElementById("readResult").hidden = true;
+      const preview = document.getElementById("scannerPreview");
+      if (preview) preview.hidden = true;
       hint.textContent = "กำลังเปิดกล้อง…";
 
       try {
         scannerStream = await navigator.mediaDevices.getUserMedia({
-          // A wristband QR has fine modules: ask for the sharpest close-focus frame the phone can give.
+          // Band text is small: ask for the sharpest close-focus frame the phone can give.
           video: {
             facingMode: { ideal: "environment" },
             width: { ideal: 1920 },
@@ -1146,41 +1119,23 @@
       }
 
       setupTorch();
-
       video.srcObject = scannerStream;
       video.setAttribute("playsinline", "true");
       await video.play().catch(() => {});
-      hint.textContent = "เล็งให้รหัสสี่เหลี่ยม (QR) อยู่เต็มกรอบ ห่างประมาณ 10-15 ซม.";
-      window.clearTimeout(scannerNudgeTimer);
-      scannerNudgeTimer = window.setTimeout(() => {
-        if (scannerRunning) hint.textContent = "ยังอ่านไม่ได้? ขยับเข้าใกล้อีกนิด เลี่ยงแสงสะท้อนบนพลาสติก หรือกดปุ่ม 📸 ถ่ายภาพแล้วอ่าน";
-      }, 7000);
-
-      try {
-        if ("BarcodeDetector" in window) {
-          await runNativeDetector(video);
-        } else {
-          await runZxingDetector(video);
-        }
-      } catch (error) {
-        try {
-          await runZxingDetector(video);
-        } catch (fallbackError) {
-          hint.textContent = "อุปกรณ์นี้อ่านบาร์โค้ดไม่ได้ กรุณาพิมพ์ HN เอง";
-          console.warn("barcode scan unavailable", fallbackError);
-        }
-      }
+      hint.textContent = "วางป้ายข้อมือให้ตัวหนังสืออยู่เต็มกรอบ แล้วกดปุ่มถ่ายรูป";
     }
 
     function setupPatientScanner() {
       const scanButton = document.getElementById("scanHnButton");
       const closeButton = document.getElementById("closeScannerButton");
+      const captureButton = document.getElementById("captureButton");
+      const applyButton = document.getElementById("applyReadButton");
       const modal = document.getElementById("scannerModal");
 
-      const captureButton = document.getElementById("captureButton");
       if (scanButton) scanButton.addEventListener("click", openScanner);
       if (closeButton) closeButton.addEventListener("click", stopScanner);
-      if (captureButton) captureButton.addEventListener("click", captureAndDecode);
+      if (captureButton) captureButton.addEventListener("click", captureAndRead);
+      if (applyButton) applyButton.addEventListener("click", applyReadResult);
       if (modal) {
         modal.addEventListener("click", (event) => {
           if (event.target.hasAttribute("data-close-scanner")) stopScanner();
@@ -1194,6 +1149,7 @@
       fields.hn.addEventListener("change", () => lookupPatient(fields.hn.value));
       if (fields.birthDate) fields.birthDate.addEventListener("change", applyBirthDate);
     }
+
 
     function renderOrgBar() {
       const orgName = document.getElementById("activeOrgName");

@@ -8,13 +8,10 @@
     "start": "node server.js",
     "check": "node --check server.js && node --check public/app.js && node test/run-tests.js",
     "test": "node test/run-tests.js",
-    "build:vendor": "cp node_modules/@zxing/library/umd/index.min.js public/vendor/zxing.js"
+    "build:vendor": "cp node_modules/tesseract.js/dist/tesseract.min.js public/vendor/tesseract.js && cp node_modules/tesseract.js/dist/worker.min.js public/vendor/tesseract-worker.js && cp node_modules/tesseract.js-core/*-lstm.wasm node_modules/tesseract.js-core/*-lstm.wasm.js public/vendor/tesseract-core/"
   },
   "dependencies": {
-    "@zxing/library": "^0.21.3",
-    "better-sqlite3": "^12.4.1"
-  },
-  "devDependencies": {
-    "bwip-js": "^4.11.4"
+    "better-sqlite3": "^12.4.1",
+    "tesseract.js": "^7.0.0"
   }
 }
