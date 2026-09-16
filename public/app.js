@@ -854,9 +854,12 @@
     }
 
     const DAY_MS = 24 * 60 * 60 * 1000;
+    const SCAN_FORMATS = ["qr_code", "data_matrix", "code_128", "code_39", "codabar", "ean_13", "ean_8", "itf", "pdf417"];
     let scannerStream = null;
     let scannerReader = null;
     let scannerRunning = false;
+    let scannerNudgeTimer = null;
+    let torchOn = false;
     let lastLookupHn = "";
 
     // The unit counts the day of birth as DOL 1, matching the server.
@@ -909,8 +912,75 @@
       }
     }
 
+    function setupTorch() {
+      const button = document.getElementById("torchButton");
+      if (!button || !scannerStream) return;
+      const track = scannerStream.getVideoTracks()[0];
+      const capabilities = typeof track.getCapabilities === "function" ? track.getCapabilities() : {};
+      if (!capabilities || !("torch" in capabilities)) {
+        button.hidden = true;
+        return;
+      }
+
+      button.hidden = false;
+      button.onclick = async () => {
+        torchOn = !torchOn;
+        try {
+          await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+          button.classList.toggle("active", torchOn);
+        } catch (error) {
+          button.hidden = true;
+        }
+      };
+    }
+
+    // A still frame is full sensor resolution and already focused, so a dense QR that
+    // the live preview keeps missing usually decodes on the first capture.
+    async function captureAndDecode() {
+      const video = document.getElementById("scannerVideo");
+      const hint = document.getElementById("scannerHint");
+      if (!video || !video.videoWidth) return;
+
+      hint.textContent = "กำลังอ่านภาพที่ถ่าย…";
+      const canvas = document.createElement("canvas");
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+
+      try {
+        if ("BarcodeDetector" in window) {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
+          const codes = await new window.BarcodeDetector({ formats }).detect(canvas);
+          if (codes.length && codes[0].rawValue) {
+            onScanResult(codes[0].rawValue);
+            return;
+          }
+        }
+      } catch (error) {
+        // fall through to the bundled decoder
+      }
+
+      try {
+        await loadScript("vendor/zxing.js");
+        const result = await new window.ZXing.BrowserMultiFormatReader().decodeFromImageUrl(canvas.toDataURL("image/png"));
+        if (result) {
+          onScanResult(result.getText());
+          return;
+        }
+      } catch (error) {
+        // no code in this frame
+      }
+
+      hint.textContent = "ยังอ่านไม่ออก ลองขยับให้รหัสเต็มกรอบและนิ่งกว่านี้ แล้วกด 📸 อีกครั้ง";
+    }
+
     function stopScanner() {
       scannerRunning = false;
+      torchOn = false;
+      window.clearTimeout(scannerNudgeTimer);
+      const torchButton = document.getElementById("torchButton");
+      if (torchButton) torchButton.classList.remove("active");
       if (scannerReader) {
         try {
           scannerReader.reset();
@@ -954,9 +1024,8 @@
     }
 
     async function runNativeDetector(video) {
-      const wanted = ["code_128", "code_39", "codabar", "ean_13", "ean_8", "itf", "qr_code"];
       const supported = await window.BarcodeDetector.getSupportedFormats();
-      const formats = wanted.filter((format) => supported.includes(format));
+      const formats = SCAN_FORMATS.filter((format) => supported.includes(format));
       if (!formats.length) throw new Error("no_supported_formats");
       const detector = new window.BarcodeDetector({ formats });
 
@@ -997,7 +1066,13 @@
 
       try {
         scannerStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" } },
+          // A wristband QR has fine modules: ask for the sharpest close-focus frame the phone can give.
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            advanced: [{ focusMode: "continuous" }]
+          },
           audio: false
         });
       } catch (error) {
@@ -1006,10 +1081,16 @@
         return;
       }
 
+      setupTorch();
+
       video.srcObject = scannerStream;
       video.setAttribute("playsinline", "true");
       await video.play().catch(() => {});
-      hint.textContent = "เล็งกล้องให้บาร์โค้ดอยู่กลางกรอบ";
+      hint.textContent = "เล็งให้รหัสสี่เหลี่ยม (QR) อยู่เต็มกรอบ ห่างประมาณ 10-15 ซม.";
+      window.clearTimeout(scannerNudgeTimer);
+      scannerNudgeTimer = window.setTimeout(() => {
+        if (scannerRunning) hint.textContent = "ยังอ่านไม่ได้? ขยับเข้าใกล้อีกนิด เลี่ยงแสงสะท้อนบนพลาสติก หรือกดปุ่ม 📸 ถ่ายภาพแล้วอ่าน";
+      }, 7000);
 
       try {
         if ("BarcodeDetector" in window) {
@@ -1032,8 +1113,10 @@
       const closeButton = document.getElementById("closeScannerButton");
       const modal = document.getElementById("scannerModal");
 
+      const captureButton = document.getElementById("captureButton");
       if (scanButton) scanButton.addEventListener("click", openScanner);
       if (closeButton) closeButton.addEventListener("click", stopScanner);
+      if (captureButton) captureButton.addEventListener("click", captureAndDecode);
       if (modal) {
         modal.addEventListener("click", (event) => {
           if (event.target.hasAttribute("data-close-scanner")) stopScanner();

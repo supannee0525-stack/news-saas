@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Prompt:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=20260916-5">
+  <link rel="stylesheet" href="styles.css?v=20260916-6">
 </head>
 <body>
   <div class="auth-gate" id="authGate" hidden></div>
@@ -350,7 +350,11 @@
         <video id="scannerVideo" playsinline muted></video>
         <span class="scanner-reticle" aria-hidden="true"></span>
       </div>
-      <p class="scanner-hint" id="scannerHint">เล็งกล้องให้บาร์โค้ดอยู่กลางกรอบ</p>
+      <p class="scanner-hint" id="scannerHint">เล็งให้รหัสสี่เหลี่ยม (QR) อยู่เต็มกรอบ</p>
+      <div class="scanner-actions">
+        <button type="button" class="notif-btn" id="captureButton">📸 ถ่ายภาพแล้วอ่าน</button>
+        <button type="button" class="notif-btn ghost" id="torchButton" hidden>🔦 ไฟฉาย</button>
+      </div>
     </div>
   </div>
 
@@ -474,6 +478,6 @@
     </section>
   </div>
 
-  <script src="app.js?v=20260916-5"></script>
+  <script src="app.js?v=20260916-6"></script>
 </body>
 </html>
