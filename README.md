@@ -89,9 +89,18 @@ per-organization, like everything else.
 Reading the wristband with the camera was built and then withdrawn at the ward's request; the
 OCR engine and barcode decoder are no longer part of the app.
 
+## Database backup
+
+`scripts/backup-db.js` takes a live snapshot of the SQLite database with SQLite's own online
+backup API (safe to run while the app is serving traffic) and writes it to
+`/root/backups/newborn-news-saas/`, keeping 14 days. Runs daily at 03:15 via system crontab
+(`crontab -l` on the server). Restoring means stopping the service, copying a snapshot over
+`data/newborn-news-saas.sqlite`, and restarting.
+
 ## Not done yet
 
 - Billing/plan enforcement (`organizations.plan` exists but nothing reads it).
 - Patient data is stored in plain SQLite: file permissions only, no encryption at rest.
+- Backups are on the same physical server as the live database — no offsite copy yet.
 - No audit log of who viewed a record.
 - Regulatory review (Thai FDA medical-device classification) has not been done.
