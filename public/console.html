@@ -77,7 +77,13 @@
           <p class="section-kicker">Team</p>
           <h2 id="teamTitle">ทีมงานในหน่วยงาน</h2>
         </div>
-        <button type="button" class="secondary-button" id="createInviteButton">สร้างลิงก์เชิญ</button>
+        <div class="panel-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <select id="inviteRole" aria-label="สิทธิ์ของผู้ที่ถูกเชิญ">
+            <option value="member">สมาชิก (member)</option>
+            <option value="admin">ผู้จัดการ (admin)</option>
+          </select>
+          <button type="button" class="secondary-button" id="createInviteButton">สร้างลิงก์เชิญ</button>
+        </div>
       </div>
 
       <div class="console-body">

@@ -126,7 +126,7 @@
 
     document.getElementById("createInviteButton").addEventListener("click", async () => {
       try {
-        const body = await request("api/org/invites", { method: "POST", body: JSON.stringify({ role: "member" }) });
+        const body = await request("api/org/invites", { method: "POST", body: JSON.stringify({ role: document.getElementById("inviteRole").value }) });
         document.getElementById("inviteUrl").textContent = body.inviteUrl;
         document.getElementById("inviteResult").hidden = false;
         showToast("สร้างลิงก์เชิญแล้ว ส่งให้ทีมได้เลย");
