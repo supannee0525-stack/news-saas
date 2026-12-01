@@ -2075,15 +2075,30 @@
       ]);
 
       const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
+      const fileName = `newborn-news-history-${new Date().toISOString().slice(0, 10)}.csv`;
       const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
+
+      // Phones (especially iPhone home-screen apps) ignore blob downloads: hand the file to the share sheet instead.
+      try {
+        const file = new File([blob], fileName, { type: "text/csv" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: fileName }).catch((error) => {
+            if (error && error.name !== "AbortError") console.warn("share failed", error);
+          });
+          return;
+        }
+      } catch (error) {
+        console.warn("share unavailable", error);
+      }
+
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `newborn-news-history-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = fileName;
       document.body.append(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
     }
 
     function showToast(message) {
