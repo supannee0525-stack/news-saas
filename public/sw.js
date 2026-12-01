@@ -1,5 +1,5 @@
 // Service Worker for Newborn NEWS (PWA & Mobile Notifications)
-const CACHE_NAME = "newborn-news-saas-v16";
+const CACHE_NAME = "newborn-news-saas-v17";
 const ASSETS_TO_CACHE = [
   "./",
   "./index.html",

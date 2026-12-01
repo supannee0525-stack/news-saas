@@ -1286,7 +1286,13 @@
       if (currentResult && currentResult.complete) window.print();
     });
 
-    ui.exportButton.addEventListener("click", exportCsv);
+    ui.exportButton.addEventListener("click", () => exportCsv());
+    ui.historyBody.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-export-card]");
+      if (!button) return;
+      const list = historyCards[Number(button.dataset.exportCard)];
+      if (list) exportCsv(list, list[0].hn || list[0].patientName);
+    });
 
     ui.clearHistoryButton.addEventListener("click", () => {
       refreshHistory();
@@ -1944,6 +1950,8 @@
 
     // One group per patient (same HN, or same name when there is no HN).
     // Readings inside a group go oldest -> newest; the patient with the newest reading comes first.
+    let historyCards = [];
+
     function groupByPatient(records) {
       const groups = new Map();
       for (const record of records) {
@@ -1968,8 +1976,9 @@
       }
 
       const cards = groupByPatient(records);
+      historyCards = cards;
 
-      ui.historyBody.innerHTML = cards.slice(0, 50).map((list) => {
+      ui.historyBody.innerHTML = cards.slice(0, 50).map((list, cardIndex) => {
         const latest = list[list.length - 1];
         const rows = list.map((record, index) => {
           const reporter = record.reporter && record.reporter.name
@@ -2003,6 +2012,7 @@
             <div class="history-card-meta">
               <span class="risk-badge ${escapeHtml(latest.riskKey)}">${escapeHtml(latest.riskLabel)}</span>
               <span class="muted">${list.length} ครั้ง</span>
+              <button type="button" class="ghost-button card-export" data-export-card="${cardIndex}">ส่งออก CSV คนนี้</button>
             </div>
           </header>
           <div class="history-table-wrap">
@@ -2015,8 +2025,7 @@
       }).join("");
     }
 
-    function exportCsv() {
-      const records = loadRecords();
+    function exportCsv(records = loadRecords(), label = "") {
       if (!records.length) return;
 
       const headers = [
@@ -2080,7 +2089,8 @@
       ]));
 
       const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
-      const fileName = `newborn-news-history-${new Date().toISOString().slice(0, 10)}.csv`;
+      const safeLabel = String(label).replace(/[^\p{L}\p{M}\p{N}_-]+/gu, "_").replace(/^_+|_+$/g, "");
+      const fileName = `newborn-news-${safeLabel ? `${safeLabel}-` : "history-"}${new Date().toISOString().slice(0, 10)}.csv`;
       const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" });
 
       // Phones (especially iPhone home-screen apps) ignore blob downloads: hand the file to the share sheet instead.
