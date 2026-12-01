@@ -1947,38 +1947,68 @@
       ui.exportButton.disabled = records.length === 0;
 
       if (!records.length) {
-        ui.historyBody.innerHTML = `<tr><td colspan="12" class="empty-row">ยังไม่มีประวัติที่บันทึก</td></tr>`;
+        ui.historyBody.innerHTML = `<p class="empty-row">ยังไม่มีประวัติที่บันทึก</p>`;
         return;
       }
 
-      ui.historyBody.innerHTML = records.slice(0, 50).map((record) => {
-        const doctorText = record.attendingDoctor
-          ? `<br><span class="muted" style="font-size:0.78rem">👨‍⚕️ ${escapeHtml(record.attendingDoctor)}</span>`
-          : "";
-        const reporterText = record.reporter && record.reporter.name 
-          ? `<br><span class="reporter-tag">👤 ${escapeHtml(record.reporter.name)}</span>` 
+      // One card per patient (same HN, or same name when there is no HN).
+      const groups = new Map();
+      for (const record of records) {
+        const key = record.hn ? `hn:${record.hn.trim()}` : `name:${(record.patientName || "").trim()}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(record);
+      }
+
+      const time = (record) => new Date(record.assessedAt).getTime() || 0;
+      const cards = [...groups.values()].map((list) => {
+        list.sort((a, b) => time(a) - time(b)); // oldest first, so the trend reads top to bottom
+        return list;
+      });
+      cards.sort((a, b) => time(b[b.length - 1]) - time(a[a.length - 1])); // patient with newest reading first
+
+      ui.historyBody.innerHTML = cards.slice(0, 50).map((list) => {
+        const latest = list[list.length - 1];
+        const rows = list.map((record, index) => {
+          const reporter = record.reporter && record.reporter.name
+            ? `<br><span class="reporter-tag">👤 ${escapeHtml(record.reporter.name)}</span>`
+            : "";
+          return `
+          <tr>
+            <td>${list.length > 1 ? `<span class="seq-no">${index + 1}</span>` : ""}${escapeHtml(formatDisplayDate(record.assessedAt))}${record.dol ? `<br><span class="muted">DOL ${escapeHtml(record.dol)}</span>` : ""}${reporter}</td>
+            <td>${escapeHtml(Number(record.bt).toFixed(1))}</td>
+            <td>${escapeHtml(record.hr)}</td>
+            <td>${escapeHtml(record.rr)}</td>
+            <td>${escapeHtml(record.spo2)}</td>
+            <td>${escapeHtml(record.sbp ?? "-")}</td>
+            <td>${escapeHtml(record.dbp ?? "-")}</td>
+            <td>${escapeHtml(record.map ?? "-")}</td>
+            <td>${escapeHtml(record.pp ?? "-")}</td>
+            <td class="score-cell">${escapeHtml(record.total)}</td>
+            <td><span class="risk-badge ${escapeHtml(record.riskKey)}">${escapeHtml(record.riskLabel)}</span></td>
+          </tr>`;
+        }).join("");
+        const doctor = latest.attendingDoctor
+          ? ` • <span class="muted">👨‍⚕️ ${escapeHtml(latest.attendingDoctor)}</span>`
           : "";
         return `
-        <tr>
-          <td>${escapeHtml(formatDisplayDate(record.assessedAt))}</td>
-          <td>
-            <strong>${escapeHtml(record.patientName || "ไม่ระบุ")}</strong>
-            <br><span class="muted">${escapeHtml(record.hn || "-")}${record.gestAge ? ` • GA ${escapeHtml(record.gestAge)}` : ""}${record.dol ? ` • DOL ${escapeHtml(record.dol)}` : ""}</span>
-            ${doctorText}
-            ${reporterText}
-          </td>
-          <td>${escapeHtml(Number(record.bt).toFixed(1))}</td>
-          <td>${escapeHtml(record.hr)}</td>
-          <td>${escapeHtml(record.rr)}</td>
-          <td>${escapeHtml(record.spo2)}</td>
-          <td>${escapeHtml(record.sbp ?? "-")}</td>
-          <td>${escapeHtml(record.dbp ?? "-")}</td>
-          <td>${escapeHtml(record.map ?? "-")}</td>
-          <td>${escapeHtml(record.pp ?? "-")}</td>
-          <td class="score-cell">${escapeHtml(record.total)}</td>
-          <td><span class="risk-badge ${escapeHtml(record.riskKey)}">${escapeHtml(record.riskLabel)}</span></td>
-        </tr>
-      `;
+        <article class="history-card">
+          <header class="history-card-head">
+            <div>
+              <strong>${escapeHtml(latest.patientName || "ไม่ระบุ")}</strong>
+              <div class="muted">HN ${escapeHtml(latest.hn || "-")}${latest.gestAge ? ` • GA ${escapeHtml(latest.gestAge)}` : ""}${doctor}</div>
+            </div>
+            <div class="history-card-meta">
+              <span class="risk-badge ${escapeHtml(latest.riskKey)}">${escapeHtml(latest.riskLabel)}</span>
+              <span class="muted">${list.length} ครั้ง</span>
+            </div>
+          </header>
+          <div class="history-table-wrap">
+            <table class="history-table">
+              <thead><tr><th>เวลา</th><th>BT</th><th>HR</th><th>RR</th><th>SpO2</th><th>SBP</th><th>DBP</th><th>MAP</th><th>PP</th><th>Score</th><th>ผลประเมิน</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        </article>`;
       }).join("");
     }
 
