@@ -1942,6 +1942,22 @@
       renderHistory();
     }
 
+    // One group per patient (same HN, or same name when there is no HN).
+    // Readings inside a group go oldest -> newest; the patient with the newest reading comes first.
+    function groupByPatient(records) {
+      const groups = new Map();
+      for (const record of records) {
+        const key = record.hn ? `hn:${record.hn.trim()}` : `name:${(record.patientName || "").trim()}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(record);
+      }
+      const time = (record) => new Date(record.assessedAt).getTime() || 0;
+      const lists = [...groups.values()];
+      lists.forEach((list) => list.sort((a, b) => time(a) - time(b)));
+      lists.sort((a, b) => time(b[b.length - 1]) - time(a[a.length - 1]));
+      return lists;
+    }
+
     function renderHistory() {
       const records = loadRecords();
       ui.exportButton.disabled = records.length === 0;
@@ -1951,20 +1967,7 @@
         return;
       }
 
-      // One card per patient (same HN, or same name when there is no HN).
-      const groups = new Map();
-      for (const record of records) {
-        const key = record.hn ? `hn:${record.hn.trim()}` : `name:${(record.patientName || "").trim()}`;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(record);
-      }
-
-      const time = (record) => new Date(record.assessedAt).getTime() || 0;
-      const cards = [...groups.values()].map((list) => {
-        list.sort((a, b) => time(a) - time(b)); // oldest first, so the trend reads top to bottom
-        return list;
-      });
-      cards.sort((a, b) => time(b[b.length - 1]) - time(a[a.length - 1])); // patient with newest reading first
+      const cards = groupByPatient(records);
 
       ui.historyBody.innerHTML = cards.slice(0, 50).map((list) => {
         const latest = list[list.length - 1];
@@ -2017,6 +2020,7 @@
       if (!records.length) return;
 
       const headers = [
+        "visit_no",
         "assessed_at",
         "patient_name",
         "hn",
@@ -2045,7 +2049,8 @@
         "alerts"
       ];
 
-      const rows = records.map((record) => [
+      const rows = groupByPatient(records).flatMap((list) => list.map((record, index) => [
+        index + 1,
         record.assessedAt,
         record.patientName,
         record.hn,
@@ -2072,7 +2077,7 @@
         record.action,
         record.frequency,
         (record.alerts || []).join(" | ")
-      ]);
+      ]));
 
       const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(",")).join("\n");
       const fileName = `newborn-news-history-${new Date().toISOString().slice(0, 10)}.csv`;
